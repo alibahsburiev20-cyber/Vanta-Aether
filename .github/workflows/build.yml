@@ -143,6 +143,11 @@ jobs:
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
+      - name: Install embedded native AetherBrowser WebView plugin
+        run: |
+          cp native/android/AetherBrowserPlugin.java android/app/src/main/java/ai/vantaaether/browser/AetherBrowserPlugin.java
+          cp native/android/MainActivity.java android/app/src/main/java/ai/vantaaether/browser/MainActivity.java
+
       - name: Apply app icon to Android mipmap resources
         run: |
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml

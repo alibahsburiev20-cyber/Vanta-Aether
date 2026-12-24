@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserViewport } from './components/BrowserViewport';
 import { CommandPalette } from './components/CommandPalette';
 import { MobileNav } from './components/MobileNav';
 import { OrbitRail } from './components/OrbitRail';
 import { ReaderModal } from './components/ReaderModal';
 import { TitlebarOmnibox } from './components/TitlebarOmnibox';
+import { AetherBrowser, isAndroidNative } from './core/nativeBrowser';
+import { isAetherUrl, uid } from './core/utils';
 import { openExternalUrl, useVantaStore } from './hooks/useVantaStore';
 
 export default function App() {
@@ -15,9 +17,90 @@ export default function App() {
 
   const { activeTab, splitTab, vault } = store;
   const isBookmarked = activeTab ? vault.bookmarks.some((b) => b.url === activeTab.url) : false;
+  const overlayOpen = store.commandOpen || mobileDrawerOpen || Boolean(readerUrl);
+
+  // Sync events from embedded native Android WebView (inside Vanta-Aether APK)
+  useEffect(() => {
+    if (!isAndroidNative || !activeTab) return;
+
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+    let cancelled = false;
+
+    const bind = async () => {
+      const hUrl = await AetherBrowser.addListener('urlChange', (data) => {
+        if (cancelled) return;
+        store.updateTabMeta(activeTab.id, {
+          ...(data.url && /^https?:\/\//i.test(data.url) ? { url: data.url } : {}),
+          ...(data.title ? { title: data.title } : {}),
+          canGoBack: data.canGoBack,
+          canGoForward: data.canGoForward,
+        });
+      });
+      const hLoad = await AetherBrowser.addListener('loading', (data) => {
+        if (cancelled) return;
+        store.updateTabMeta(activeTab.id, { isLoading: data.isLoading });
+      });
+      const hBlock = await AetherBrowser.addListener('blocked', (data) => {
+        if (cancelled) return;
+        store.recordSyntheticShieldEvent({
+          id: uid('sh'),
+          tabId: activeTab.id,
+          domain: data.domain,
+          url: data.url,
+          category: 'analytics',
+          orbit: activeTab.orbit,
+          action: 'blocked',
+          timestamp: Date.now(),
+        });
+      });
+      handles.push(hUrl, hLoad, hBlock);
+    };
+
+    bind().catch(() => {});
+
+    return () => {
+      cancelled = true;
+      for (const h of handles) {
+        h.remove().catch(() => {});
+      }
+    };
+  }, [activeTab?.id, activeTab?.orbit, store.updateTabMeta, store.recordSyntheticShieldEvent]);
 
   const openExternal = (url: string) => {
     void openExternalUrl(url);
+  };
+
+  const handleBack = () => {
+    if (!activeTab) return;
+    if (isAndroidNative && !isAetherUrl(activeTab.url)) {
+      AetherBrowser.goBack()
+        .then(({ handled }) => {
+          if (!handled) store.goBack(activeTab.id);
+        })
+        .catch(() => store.goBack(activeTab.id));
+      return;
+    }
+    store.goBack(activeTab.id);
+  };
+
+  const handleForward = () => {
+    if (!activeTab) return;
+    if (isAndroidNative && !isAetherUrl(activeTab.url)) {
+      AetherBrowser.goForward()
+        .then(({ handled }) => {
+          if (!handled) store.goForward(activeTab.id);
+        })
+        .catch(() => store.goForward(activeTab.id));
+      return;
+    }
+    store.goForward(activeTab.id);
+  };
+
+  const handleVaporizeGhost = async () => {
+    if (isAndroidNative) {
+      await AetherBrowser.clearData().catch(() => {});
+    }
+    await store.vaporizeGhost();
   };
 
   if (!activeTab) return null;
@@ -46,12 +129,12 @@ export default function App() {
           onCloseTab={store.closeTab}
           onNewTab={() => store.openTab('aether://newtab', { orbit: store.activeOrbit })}
           onOpenInternal={(url) => {
-            if (!store.isElectron && /^https?:\/\//i.test(url)) {
+            if (!store.isElectron && !isAndroidNative && /^https?:\/\//i.test(url)) {
               openExternal(url);
             }
             store.navigateActive(url);
           }}
-          onVaporizeGhost={store.vaporizeGhost}
+          onVaporizeGhost={handleVaporizeGhost}
         />
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -65,11 +148,9 @@ export default function App() {
             isElectron={store.isElectron}
             isMaximized={store.isMaximized}
             settings={vault.settings}
-            onNavigate={(input) => {
-              store.navigateActive(input);
-            }}
-            onBack={() => store.goBack(activeTab.id)}
-            onForward={() => store.goForward(activeTab.id)}
+            onNavigate={store.navigateActive}
+            onBack={handleBack}
+            onForward={handleForward}
             onReload={() => setReloadNonce((n) => n + 1)}
             onToggleBookmark={() => store.toggleBookmark(activeTab.url, activeTab.title, activeTab.orbit)}
             onOpenShield={() => store.navigateActive('aether://shield')}
@@ -83,6 +164,7 @@ export default function App() {
               allTabs={store.tabs}
               vault={vault}
               isElectron={store.isElectron}
+              overlayOpen={overlayOpen}
               reloadNonce={reloadNonce}
               onNavigate={store.navigateTab}
               onOpenTab={store.openTab}
@@ -92,7 +174,7 @@ export default function App() {
               onToggleBookmark={(url, title) => store.toggleBookmark(url, title, activeTab.orbit)}
               onSaveSettings={store.saveSettings}
               onClearHistory={() => store.clearHistory()}
-              onVaporizeGhost={store.vaporizeGhost}
+              onVaporizeGhost={handleVaporizeGhost}
               onOpenReader={setReaderUrl}
               onOpenExternal={openExternal}
             />
@@ -104,6 +186,7 @@ export default function App() {
                 vault={vault}
                 isElectron={store.isElectron}
                 isSplitPane
+                overlayOpen={overlayOpen}
                 reloadNonce={reloadNonce}
                 onNavigate={store.navigateTab}
                 onOpenTab={store.openTab}
@@ -114,7 +197,7 @@ export default function App() {
                 onToggleBookmark={(url, title) => store.toggleBookmark(url, title, splitTab.orbit)}
                 onSaveSettings={store.saveSettings}
                 onClearHistory={() => store.clearHistory()}
-                onVaporizeGhost={store.vaporizeGhost}
+                onVaporizeGhost={handleVaporizeGhost}
                 onOpenReader={setReaderUrl}
                 onOpenExternal={openExternal}
               />
@@ -138,12 +221,12 @@ export default function App() {
         onCloseTab={store.closeTab}
         onNewTab={() => store.openTab('aether://newtab', { orbit: store.activeOrbit })}
         onNavigate={(url) => {
-          if (!store.isElectron && /^https?:\/\//i.test(url)) {
+          if (!store.isElectron && !isAndroidNative && /^https?:\/\//i.test(url)) {
             openExternal(url);
           }
           store.navigateActive(url);
         }}
-        onVaporizeGhost={store.vaporizeGhost}
+        onVaporizeGhost={handleVaporizeGhost}
       />
 
       {/* Command Palette (Ctrl/Cmd + K) */}
@@ -158,7 +241,7 @@ export default function App() {
         onSwitchOrbit={store.switchOrbit}
         onToggleSplit={store.toggleSplitView}
         onSetTheme={(theme) => store.saveSettings({ ...vault.settings, theme })}
-        onVaporizeGhost={store.vaporizeGhost}
+        onVaporizeGhost={handleVaporizeGhost}
       />
 
       {/* Reader View Modal */}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ExternalLink, RotateCw, X } from 'lucide-react';
 import { ORBITS } from '../core/blocklist';
+import { AetherBrowser, isAndroidNative } from '../core/nativeBrowser';
 import type { BrowserTab, OrbitId, SearchLens, VantaSettings, VaultSnapshot } from '../core/types';
 import { extractDomain, isAetherUrl, parseAetherUrl } from '../core/utils';
 import { t } from '../i18n';
@@ -17,6 +18,7 @@ interface BrowserViewportProps {
   vault: VaultSnapshot;
   isElectron: boolean;
   isSplitPane?: boolean;
+  overlayOpen?: boolean;
   reloadNonce: number;
   onNavigate: (tabId: string, url: string) => void;
   onOpenTab: (url: string, options?: { orbit?: OrbitId; asSplit?: boolean; parentId?: string }) => void;
@@ -38,6 +40,7 @@ export function BrowserViewport({
   vault,
   isElectron,
   isSplitPane = false,
+  overlayOpen = false,
   reloadNonce,
   onNavigate,
   onOpenTab,
@@ -58,11 +61,68 @@ export function BrowserViewport({
 
   const [tryIframe, setTryIframe] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const nativeHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setTryIframe(false);
     setLoadError(null);
   }, [tab.url]);
+
+  // Mount & position the real native Android WebView inside Vanta-Aether (never opens Yandex/Chrome!)
+  useEffect(() => {
+    if (!isAndroidNative || isSplitPane) return;
+
+    const shouldShow = !overlayOpen && !isAetherUrl(tab.url) && /^https?:\/\//i.test(tab.url);
+    if (!shouldShow) {
+      AetherBrowser.hide().catch(() => {});
+      return;
+    }
+
+    const syncShow = (forceReload = false) => {
+      const el = nativeHostRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      AetherBrowser.show({
+        url: tab.url,
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+        adBlockEnabled: settings.shield.enabled,
+        forceReload,
+      }).catch(() => {});
+    };
+
+    const syncBounds = () => {
+      const el = nativeHostRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      AetherBrowser.setBounds({
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+      }).catch(() => {});
+    };
+
+    const rafId = requestAnimationFrame(() => syncShow(false));
+    const ro = new ResizeObserver(syncBounds);
+    if (nativeHostRef.current) ro.observe(nativeHostRef.current);
+    window.addEventListener('resize', syncBounds);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener('resize', syncBounds);
+    };
+  }, [tab.url, overlayOpen, isSplitPane, settings.shield.enabled]);
+
+  useEffect(() => {
+    if (!isAndroidNative || isSplitPane || isAetherUrl(tab.url) || reloadNonce === 0) return;
+    AetherBrowser.reload().catch(() => {});
+  }, [reloadNonce, isSplitPane, tab.url]);
 
   const webviewRef = useRef<
     (HTMLElement & {
@@ -138,12 +198,13 @@ export function BrowserViewport({
   }, [reloadNonce, isElectron, tab.url]);
 
   const handleLinkOpen = (url: string) => {
-    if (!isElectron && !isAetherUrl(url)) {
-      // In Web Preview / Android APK, open real websites immediately so links always work!
-      onOpenExternal(url);
+    // On Electron Desktop AND Android APK, open ALL links natively INSIDE Vanta-Aether!
+    if (isElectron || isAndroidNative || isAetherUrl(url)) {
       onNavigate(tab.id, url);
       return;
     }
+    // Only in sandbox web preview (ordinary browser tab), open externally to avoid X-Frame-Options blocking
+    onOpenExternal(url);
     onNavigate(tab.id, url);
   };
 
@@ -162,7 +223,7 @@ export function BrowserViewport({
             bookmarks={vault.bookmarks}
             onNavigate={handleLinkOpen}
             onOpenNewTab={(url) => {
-              if (!isElectron && !isAetherUrl(url)) {
+              if (!isElectron && !isAndroidNative && !isAetherUrl(url)) {
                 onOpenExternal(url);
               } else {
                 onOpenTab(url, { orbit: tab.orbit, parentId: tab.id });
@@ -219,6 +280,20 @@ export function BrowserViewport({
           onNavigate={handleLinkOpen}
           onOpenTab={(url) => onOpenTab(url, { orbit: tab.orbit, parentId: tab.id })}
         />
+      );
+    }
+
+    // Native embedded Android WebView inside Vanta-Aether APK (never kicks out to Yandex!)
+    if (isAndroidNative && !isSplitPane) {
+      return (
+        <div className="chrome-canvas relative flex h-full w-full flex-col">
+          {tab.isLoading && (
+            <div className="h-[2px] w-full overflow-hidden">
+              <div className="h-full w-1/3 animate-pulse" style={{ backgroundColor: 'var(--link-color)' }} />
+            </div>
+          )}
+          <div ref={nativeHostRef} className="h-full w-full flex-1" />
+        </div>
       );
     }
 
