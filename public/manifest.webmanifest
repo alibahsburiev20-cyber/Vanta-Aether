@@ -1,14 +1,14 @@
 {
   "name": "Vanta-Aether",
   "short_name": "Vanta-Aether",
-  "description": "Обсидиановый браузер и анти-SEO поисковик нового поколения",
+  "description": "Быстрый приватный браузер и поисковик по всему интернету",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#040407",
-  "theme_color": "#040407",
+  "background_color": "#17181d",
+  "theme_color": "#17181d",
   "categories": ["utilities", "productivity", "internet"],
   "icons": [
     {

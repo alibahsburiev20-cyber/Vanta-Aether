@@ -499,14 +499,18 @@ export async function runAetherSearch(
 
   if (lens === 'images') {
     const [ddgRes, ovRes, wmRes] = await Promise.all([
-      timed('Web Images', () => queryDdgImages(cleanQuery, lang)),
-      timed('Openverse', () => queryOpenverseImages(cleanQuery)),
-      timed('Wikimedia', () => queryWikimediaImages(cleanQuery)),
+      timed<ImageResult[]>('Web Images', () => queryDdgImages(cleanQuery, lang), []),
+      timed<ImageResult[]>('Openverse', () => queryOpenverseImages(cleanQuery), []),
+      timed<ImageResult[]>('Wikimedia', () => queryWikimediaImages(cleanQuery), []),
     ]);
     providers.push(ddgRes.status, ovRes.status, wmRes.status);
 
     const images = dedupeBy(
-      [...ddgRes.items, ...ovRes.items, ...wmRes.items],
+      [
+        ...(Array.isArray(ddgRes.items) ? ddgRes.items : []),
+        ...(Array.isArray(ovRes.items) ? ovRes.items : []),
+        ...(Array.isArray(wmRes.items) ? wmRes.items : []),
+      ],
       (item) => item.imageUrl,
     ).slice(0, 48);
 
@@ -521,18 +525,28 @@ export async function runAetherSearch(
         mode: images.length > 0 ? 'live' : 'index-fallback',
       }),
       images,
+      videos: [],
+      news: [],
     };
   }
 
   if (lens === 'videos') {
     const [ddgRes, rtRes] = await Promise.all([
-      timed('Web Video', () => queryDdgVideos(cleanQuery, lang)),
-      lang === 'ru' ? timed('RuTube', () => queryRutubeVideos(cleanQuery)) : Promise.resolve({ items: [] as VideoResult[], status: { name: 'RuTube', status: 'empty' as const, count: 0, latencyMs: 0, origin: 'live' as const } }),
+      timed<VideoResult[]>('Web Video', () => queryDdgVideos(cleanQuery, lang), []),
+      lang === 'ru'
+        ? timed<VideoResult[]>('RuTube', () => queryRutubeVideos(cleanQuery), [])
+        : Promise.resolve({ items: [] as VideoResult[], status: { name: 'RuTube', status: 'empty' as const, count: 0, latencyMs: 0, origin: 'live' as const } }),
     ]);
     providers.push(ddgRes.status);
     if (lang === 'ru') providers.push(rtRes.status);
 
-    const videos = dedupeBy([...ddgRes.items, ...rtRes.items], (v) => v.url).slice(0, 32);
+    const videos = dedupeBy(
+      [
+        ...(Array.isArray(ddgRes.items) ? ddgRes.items : []),
+        ...(Array.isArray(rtRes.items) ? rtRes.items : []),
+      ],
+      (v) => v.url,
+    ).slice(0, 32);
 
     return {
       ...rankAndSynthesize({
@@ -544,18 +558,26 @@ export async function runAetherSearch(
         tookMs: Date.now() - startedAt,
         mode: videos.length > 0 ? 'live' : 'index-fallback',
       }),
+      images: [],
       videos,
+      news: [],
     };
   }
 
   if (lens === 'news') {
     const [gnRes, ddgRes] = await Promise.all([
-      timed('Google News', () => queryGoogleNewsRss(cleanQuery, lang)),
-      timed('Web News', () => queryDdgNews(cleanQuery, lang)),
+      timed<NewsResult[]>('Google News', () => queryGoogleNewsRss(cleanQuery, lang), []),
+      timed<NewsResult[]>('Web News', () => queryDdgNews(cleanQuery, lang), []),
     ]);
     providers.push(gnRes.status, ddgRes.status);
 
-    const news = dedupeBy([...ddgRes.items, ...gnRes.items], (n) => n.url).slice(0, 30);
+    const news = dedupeBy(
+      [
+        ...(Array.isArray(ddgRes.items) ? ddgRes.items : []),
+        ...(Array.isArray(gnRes.items) ? gnRes.items : []),
+      ],
+      (n) => n.url,
+    ).slice(0, 30);
 
     return {
       ...rankAndSynthesize({
@@ -567,32 +589,42 @@ export async function runAetherSearch(
         tookMs: Date.now() - startedAt,
         mode: news.length > 0 ? 'live' : 'index-fallback',
       }),
+      images: [],
+      videos: [],
       news,
     };
   }
 
   // Default: ALL websites from the real internet!
   const [ddgHtml, ddgLite, braveRes, wikiRes] = await Promise.all([
-    timed('DuckDuckGo', () => queryDuckDuckGoWeb(cleanQuery, lang)),
-    timed('DDG Lite', () => queryDuckDuckGoLite(cleanQuery, lang)),
-    timed('Brave', () => queryBraveWeb(cleanQuery, lang)),
-    timed('Wikipedia', async () => queryWikipediaWebAndCard(cleanQuery, lang)),
+    timed<RawCandidate[]>('DuckDuckGo', () => queryDuckDuckGoWeb(cleanQuery, lang), []),
+    timed<RawCandidate[]>('DDG Lite', () => queryDuckDuckGoLite(cleanQuery, lang), []),
+    timed<RawCandidate[]>('Brave', () => queryBraveWeb(cleanQuery, lang), []),
+    timed<{ candidates: RawCandidate[]; wikiCard?: WikiCard }>(
+      'Wikipedia',
+      () => queryWikipediaWebAndCard(cleanQuery, lang),
+      { candidates: [] },
+    ),
   ]);
+
+  const wikiCandidates = Array.isArray(wikiRes.items?.candidates) ? wikiRes.items.candidates : [];
+  const ddgHtmlItems = Array.isArray(ddgHtml.items) ? ddgHtml.items : [];
+  const ddgLiteItems = Array.isArray(ddgLite.items) ? ddgLite.items : [];
+  const braveItems = Array.isArray(braveRes.items) ? braveRes.items : [];
 
   providers.push(
     ddgHtml.status,
     braveRes.status,
-    { ...wikiRes.status, count: wikiRes.items.candidates.length, status: wikiRes.items.candidates.length > 0 ? 'ok' : 'empty' },
+    { ...wikiRes.status, count: wikiCandidates.length, status: wikiCandidates.length > 0 ? 'ok' : 'empty' },
   );
 
   // Use DDG Lite if HTML was empty
   const webCandidates = [
-    ...(ddgHtml.items.length > 0 ? ddgHtml.items : ddgLite.items),
-    ...braveRes.items,
-    ...wikiRes.items.candidates,
+    ...(ddgHtmlItems.length > 0 ? ddgHtmlItems : ddgLiteItems),
+    ...braveItems,
+    ...wikiCandidates,
   ];
 
-  // Also run a fast small preview row for Images/News/Video? Keep fast — users click the tabs!
   const ranked = rankAndSynthesize({
     query: cleanQuery,
     lens,
@@ -605,7 +637,10 @@ export async function runAetherSearch(
 
   return {
     ...ranked,
-    wikiCard: wikiRes.items.wikiCard,
+    images: [],
+    videos: [],
+    news: [],
+    wikiCard: wikiRes.items?.wikiCard,
   };
 }
 
@@ -670,11 +705,21 @@ export async function fetchReaderArticle(rawUrl: string): Promise<ReaderArticle>
 /*                                 HELPERS                                    */
 /* -------------------------------------------------------------------------- */
 
-async function timed<T>(name: string, fn: () => Promise<T>): Promise<{ items: T; status: ProviderStatus }> {
+async function timed<T>(
+  name: string,
+  fn: () => Promise<T>,
+  fallback: T,
+): Promise<{ items: T; status: ProviderStatus }> {
   const t0 = Date.now();
   try {
     const items = await fn();
-    const count = Array.isArray(items) ? items.length : 1;
+    const count = Array.isArray(items)
+      ? items.length
+      : items && typeof items === 'object' && 'candidates' in items && Array.isArray((items as { candidates: unknown[] }).candidates)
+        ? (items as { candidates: unknown[] }).candidates.length
+        : items
+          ? 1
+          : 0;
     return {
       items,
       status: {
@@ -687,7 +732,7 @@ async function timed<T>(name: string, fn: () => Promise<T>): Promise<{ items: T;
     };
   } catch {
     return {
-      items: [] as unknown as T,
+      items: fallback,
       status: {
         name,
         status: 'unavailable',

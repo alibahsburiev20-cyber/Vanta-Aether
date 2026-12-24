@@ -157,19 +157,19 @@ jobs:
           mkdir -p android/app/src/main/res/mipmap-hdpi
           mkdir -p android/app/src/main/res/mipmap-mdpi
           if command -v convert >/dev/null 2>&1; then
-            convert build/icon.png -resize 192x192 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-            convert build/icon.png -resize 192x192 android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-            convert build/icon.png -resize 144x144 android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-            convert build/icon.png -resize 144x144 android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
-            convert build/icon.png -resize 96x96 android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
-            convert build/icon.png -resize 96x96 android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png
-            convert build/icon.png -resize 72x72 android/app/src/main/res/mipmap-hdpi/ic_launcher.png
-            convert build/icon.png -resize 72x72 android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png
-            convert build/icon.png -resize 48x48 android/app/src/main/res/mipmap-mdpi/ic_launcher.png
-            convert build/icon.png -resize 48x48 android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png
+            for spec in "xxxhdpi:192" "xxhdpi:144" "xhdpi:96" "hdpi:72" "mdpi:48"; do
+              d="${spec%%:*}"
+              s="${spec##*:}"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher.png"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher_round.png"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher_foreground.png"
+            done
           else
-            cp public/icon-192.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-            cp public/icon-192.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+            for d in xxxhdpi xxhdpi xhdpi hdpi mdpi; do
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher.png"
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher_round.png"
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher_foreground.png"
+            done
           fi
 
       - name: Assemble debug APK

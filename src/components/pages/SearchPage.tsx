@@ -122,12 +122,12 @@ export function SearchPage({
 
   const totalCount =
     lens === 'images'
-      ? data?.images?.length || 0
+      ? data?.images?.length ?? 0
       : lens === 'videos'
-        ? data?.videos?.length || 0
+        ? data?.videos?.length ?? 0
         : lens === 'news'
-          ? data?.news?.length || 0
-          : data?.results.length || 0;
+          ? data?.news?.length ?? 0
+          : data?.results?.length ?? 0;
 
   return (
     <div className="chrome-canvas h-full w-full overflow-y-auto">
@@ -338,10 +338,10 @@ export function SearchPage({
             )}
 
             {/* ALL WEB RESULTS (Classic Google / Brave / Kagi layout) */}
-            {lens === 'all' && data.results.length > 0 && (
+            {lens === 'all' && (data.results?.length || 0) > 0 && (
               <div className="grid gap-10 lg:grid-cols-[minmax(0,680px)_310px]">
                 <div className="space-y-6">
-                  {data.results.map((res) => (
+                  {(data.results || []).map((res) => (
                     <ResultRow
                       key={res.id}
                       result={res}

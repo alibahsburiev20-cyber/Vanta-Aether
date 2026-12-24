@@ -110,14 +110,15 @@ export function rankAndSynthesize(options: {
   mode: SearchResponse['mode'];
 }): SearchResponse {
   const {
-    query,
-    lens,
-    candidates,
+    query = '',
+    lens = 'all',
+    candidates = [],
     antiSeoLevel = 'strict',
-    providers,
-    tookMs,
-    mode,
+    providers = [],
+    tookMs = 0,
+    mode = 'live',
   } = options;
+  const safeCandidates = Array.isArray(candidates) ? candidates : [];
 
   const detectedLang = detectLanguage(query);
   const queryTokens = tokenize(query);
@@ -130,9 +131,9 @@ export function rankAndSynthesize(options: {
 
   const ranked: SearchResult[] = [];
 
-  for (let idx = 0; idx < candidates.length; idx++) {
-    const item = candidates[idx];
-    if (!item.url || !item.title) continue;
+  for (let idx = 0; idx < safeCandidates.length; idx++) {
+    const item = safeCandidates[idx];
+    if (!item?.url || !item?.title) continue;
 
     // Strip tracking params from result URLs
     const stripped = stripTrackingParams(item.url);
@@ -205,7 +206,7 @@ export function rankAndSynthesize(options: {
 
     const total = Math.max(12, Math.min(99, Math.round(totalRaw)));
 
-    if (antiSeoLevel === 'maximum' && total < 58 && candidates.length > 6) {
+    if (antiSeoLevel === 'maximum' && total < 58 && safeCandidates.length > 6) {
       seoFilteredCount++;
       continue;
     }
@@ -278,8 +279,8 @@ export function rankAndSynthesize(options: {
         ? 'По вашему запросу ничего не найдено. Попробуйте сменить линзу или упростить формулировку.'
         : 'No high-signal sources matched your query. Try switching lenses or broadening the keywords.'
       : detectedLang === 'ru'
-        ? `Aether проанализировал ${candidates.length} источников, отсеял ${seoFilteredCount} SEO-шум и ${duplicatesRemovedCount} дубликатов. Высочайший сигнал (${confidence}/100) сосредоточен в ${getTopClusterLabel(clusters, 'ru')}.`
-        : `Aether ranked ${candidates.length} candidates, filtered ${seoFilteredCount} SEO noise entries and ${duplicatesRemovedCount} duplicates. Highest signal (${confidence}/100) centers on ${getTopClusterLabel(clusters, 'en')}.`;
+        ? `Aether проанализировал ${safeCandidates.length} источников, отсеял ${seoFilteredCount} SEO-шум и ${duplicatesRemovedCount} дубликатов. Высочайший сигнал (${confidence}/100) сосредоточен в ${getTopClusterLabel(clusters, 'ru')}.`
+        : `Aether ranked ${safeCandidates.length} candidates, filtered ${seoFilteredCount} SEO noise entries and ${duplicatesRemovedCount} duplicates. Highest signal (${confidence}/100) centers on ${getTopClusterLabel(clusters, 'en')}.`;
 
   // Related queries extracted from tags & title keywords
   const stopWords = new Set([
@@ -307,7 +308,7 @@ export function rankAndSynthesize(options: {
     detectedLang,
     tookMs,
     mode,
-    totalRaw: candidates.length,
+    totalRaw: safeCandidates.length,
     seoFilteredCount,
     trackersRemovedCount,
     duplicatesRemovedCount,

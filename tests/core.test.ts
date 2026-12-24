@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isSeoSpamUrl, matchTracker, stripTrackingParams } from '../src/core/blocklist.ts';
+import { runAetherSearch, setNativeHttpFetcher } from '../src/core/search/engine.ts';
 import { rankAndSynthesize } from '../src/core/search/ranker.ts';
 import { detectLanguage, resolveOmniboxInput } from '../src/core/utils.ts';
 
@@ -99,4 +100,21 @@ test('rankAndSynthesize filters SEO spam, strips params, merges dupes, and build
   assert.ok(response.synthesis.confidence > 60);
   assert.ok(response.graph.nodes.length >= 4);
   assert.ok(isSeoSpamUrl('https://softonic.com/app', 'Top 10 Best', 'sponsored content'));
+});
+
+test('runAetherSearch never crashes when all providers throw network errors', async () => {
+  setNativeHttpFetcher(async () => {
+    throw new Error('offline');
+  });
+  try {
+    for (const lens of ['all', 'images', 'videos', 'news'] as const) {
+      const res = await runAetherSearch('test query', lens, 'balanced');
+      assert.ok(Array.isArray(res.results));
+      assert.ok(Array.isArray(res.images));
+      assert.ok(Array.isArray(res.videos));
+      assert.ok(Array.isArray(res.news));
+    }
+  } finally {
+    setNativeHttpFetcher(null);
+  }
 });
