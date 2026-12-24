@@ -3,8 +3,8 @@ dist
 dist-electron
 release
 out
-android
-ios
+/android
+/ios
 .vite
 .cache
 *.log
