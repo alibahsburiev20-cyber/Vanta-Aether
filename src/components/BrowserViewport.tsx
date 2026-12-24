@@ -198,15 +198,16 @@ export function BrowserViewport({
       );
     }
 
-    // Web Live Preview graceful browser shell with iframe + Reader View fallback
+    // Mobile / Web Live Preview graceful browser shell with Reader View & External Browser (Chrome Custom Tab on Android)
     return (
       <div className="flex h-full w-full flex-col bg-[#07080d]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0a0c14] px-4 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0a0c14] px-3 py-2 text-xs sm:px-4">
           <div className="flex min-w-0 items-center gap-2 text-vanta-muted">
             <Info className="h-3.5 w-3.5 shrink-0 text-aether-accent" />
             <span className="truncate">
               <strong className="font-medium text-white">{copy.webPreviewBannerTitle}:</strong>{' '}
-              {copy.webPreviewBannerBody}
+              <span className="hidden sm:inline">{copy.webPreviewBannerBody}</span>
+              <span className="sm:hidden">{tab.url}</span>
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">

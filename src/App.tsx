@@ -1,31 +1,29 @@
 import { useState } from 'react';
 import { BrowserViewport } from './components/BrowserViewport';
 import { CommandPalette } from './components/CommandPalette';
+import { MobileNav } from './components/MobileNav';
 import { OrbitRail } from './components/OrbitRail';
 import { ReaderModal } from './components/ReaderModal';
 import { TitlebarOmnibox } from './components/TitlebarOmnibox';
-import { useVantaStore } from './hooks/useVantaStore';
+import { openExternalUrl, useVantaStore } from './hooks/useVantaStore';
 
 export default function App() {
   const store = useVantaStore();
   const [reloadNonce, setReloadNonce] = useState(0);
   const [readerUrl, setReaderUrl] = useState<string | null>(null);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const { activeTab, splitTab, vault } = store;
   const isBookmarked = activeTab ? vault.bookmarks.some((b) => b.url === activeTab.url) : false;
 
   const openExternal = (url: string) => {
-    if (window.vantaAPI) {
-      window.vantaAPI.openExternal(url);
-    } else {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
+    void openExternalUrl(url);
   };
 
   if (!activeTab) return null;
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#040407] text-vanta-ink">
+    <div className="relative flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#040407] text-vanta-ink">
       {/* Subtle obsidian horizon ambient backdrop */}
       <div
         className="pointer-events-none fixed inset-0"
@@ -56,8 +54,8 @@ export default function App() {
         onOpenCommand={() => store.setCommandOpen(true)}
       />
 
-      {/* Main spatial workspace: Orbit Rail + Primary Viewport (+ Optional Split View) */}
-      <main className="relative z-10 flex min-h-0 flex-1 gap-2.5 px-2.5 pb-2.5 pt-1.5">
+      {/* Main spatial workspace: Orbit Rail (desktop) + Primary Viewport (+ Optional Split View) */}
+      <main className="relative z-10 flex min-h-0 flex-1 gap-2.5 px-2 pb-2 pt-1 sm:px-2.5 sm:pb-2.5 sm:pt-1.5">
         <OrbitRail
           expanded={vault.settings.railExpanded}
           activeOrbit={store.activeOrbit}
@@ -126,6 +124,24 @@ export default function App() {
         </div>
       </main>
 
+      {/* Mobile Bottom Dock & Orbits/Tabs Drawer */}
+      <MobileNav
+        drawerOpen={mobileDrawerOpen}
+        activeOrbit={store.activeOrbit}
+        activeTab={activeTab}
+        tabs={store.tabs}
+        bookmarks={vault.bookmarks}
+        totalBlocked={vault.shieldStats.totalBlocked}
+        language={vault.settings.language}
+        onSetDrawerOpen={setMobileDrawerOpen}
+        onSwitchOrbit={store.switchOrbit}
+        onFocusTab={store.focusTab}
+        onCloseTab={store.closeTab}
+        onNewTab={() => store.openTab('aether://newtab', { orbit: store.activeOrbit })}
+        onNavigate={store.navigateActive}
+        onVaporizeGhost={store.vaporizeGhost}
+      />
+
       {/* Command Palette (Ctrl/Cmd + K) */}
       <CommandPalette
         open={store.commandOpen}
@@ -151,7 +167,7 @@ export default function App() {
 
       {/* Subtle floating toast */}
       {store.toast && (
-        <div className="vanta-glass animate-aether-in fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-medium text-white shadow-glow">
+        <div className="vanta-glass animate-aether-in fixed bottom-20 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium text-white shadow-glow md:bottom-5">
           {store.toast}
         </div>
       )}

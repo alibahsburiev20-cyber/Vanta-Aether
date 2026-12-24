@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { ORBITS } from '../core/blocklist';
+import { fetchReaderArticle, getAetherSuggestions, runAetherSearch } from '../core/search/engine';
 import type {
   BookmarkItem,
   BrowserTab,
@@ -147,33 +150,69 @@ export async function apiSearch(
   if (window.vantaAPI) {
     return window.vantaAPI.search(query, lens, antiSeoLevel);
   }
-  const params = new URLSearchParams({ q: query, lens, antiSeo: antiSeoLevel });
-  const res = await fetch(`/api/aether/search?${params.toString()}`);
-  if (!res.ok) throw new Error('Search request failed');
-  return (await res.json()) as SearchResponse;
+  // In Capacitor Android/iOS APK there is no local /api middleware -> run engine directly
+  if (Capacitor.isNativePlatform()) {
+    return runAetherSearch(query, lens, antiSeoLevel);
+  }
+  try {
+    const params = new URLSearchParams({ q: query, lens, antiSeo: antiSeoLevel });
+    const res = await fetch(`/api/aether/search?${params.toString()}`);
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      return (await res.json()) as SearchResponse;
+    }
+  } catch {
+    // Fall through to client-side engine (e.g. static PWA deployment)
+  }
+  return runAetherSearch(query, lens, antiSeoLevel);
 }
 
 export async function apiSuggest(query: string): Promise<string[]> {
   if (window.vantaAPI) {
     return window.vantaAPI.suggest(query);
   }
+  if (Capacitor.isNativePlatform()) {
+    return getAetherSuggestions(query);
+  }
   try {
     const res = await fetch(`/api/aether/suggest?q=${encodeURIComponent(query)}`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { suggestions?: string[] };
-    return data.suggestions || [];
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      const data = (await res.json()) as { suggestions?: string[] };
+      return data.suggestions || [];
+    }
   } catch {
-    return [];
+    // Fall through to client-side suggestions
   }
+  return getAetherSuggestions(query);
 }
 
 export async function apiFetchReader(url: string): Promise<ReaderArticle> {
   if (window.vantaAPI) {
     return window.vantaAPI.fetchReader(url);
   }
-  const res = await fetch(`/api/aether/reader?url=${encodeURIComponent(url)}`);
-  if (!res.ok) throw new Error('Reader request failed');
-  return (await res.json()) as ReaderArticle;
+  if (Capacitor.isNativePlatform()) {
+    return fetchReaderArticle(url);
+  }
+  try {
+    const res = await fetch(`/api/aether/reader?url=${encodeURIComponent(url)}`);
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      return (await res.json()) as ReaderArticle;
+    }
+  } catch {
+    // Fall through to client-side reader
+  }
+  return fetchReaderArticle(url);
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (window.vantaAPI) {
+    await window.vantaAPI.openExternal(url);
+    return;
+  }
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url, toolbarColor: '#040407' });
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 export function useVantaStore() {

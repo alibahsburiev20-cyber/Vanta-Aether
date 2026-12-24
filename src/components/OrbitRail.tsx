@@ -67,7 +67,7 @@ export function OrbitRail({
 
   return (
     <aside
-      className={`vanta-glass-subtle relative z-20 flex h-full shrink-0 flex-col rounded-2xl transition-all duration-250 ${
+      className={`vanta-glass-subtle relative z-20 hidden h-full shrink-0 flex-col rounded-2xl transition-all duration-250 md:flex ${
         expanded ? 'w-60' : 'w-[60px]'
       }`}
     >

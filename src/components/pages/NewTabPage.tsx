@@ -72,7 +72,7 @@ export function NewTabPage({ orbit, vault, isElectron, onNavigate, onOpenTab }: 
   const pinnedPortals: BookmarkItem[] = bookmarks.slice(0, 6);
 
   return (
-    <div className="vanta-grid-bg relative flex h-full w-full flex-col items-center justify-center overflow-y-auto px-6 py-10">
+    <div className="vanta-grid-bg relative flex h-full w-full flex-col items-center justify-start overflow-y-auto px-4 py-8 sm:justify-center sm:px-6 sm:py-10">
       <AetherCanvasBg enabled={settings.ambientParticles} />
       <div className="vanta-dot-matrix pointer-events-none absolute inset-0 opacity-35" />
 

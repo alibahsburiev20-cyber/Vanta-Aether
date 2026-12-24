@@ -52,6 +52,7 @@ mac:
 linux:
   icon: build/icon.png
   category: Network;WebBrowser
+  maintainer: Vanta-Aether <dev@vantaaether.ai>
   artifactName: "${productName}-${version}-linux-${arch}.${ext}"
   target:
     - target: AppImage

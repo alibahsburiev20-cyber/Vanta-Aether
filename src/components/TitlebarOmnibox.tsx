@@ -108,11 +108,11 @@ export function TitlebarOmnibox({
   const isMac = isElectron && window.vantaAPI?.platform === 'darwin';
 
   return (
-    <header className="electron-drag relative z-30 flex h-14 shrink-0 items-center gap-2.5 px-3 pt-1">
+    <header className="electron-drag relative z-30 flex h-14 shrink-0 items-center gap-1.5 px-2.5 pt-[max(env(safe-area-inset-top),4px)] sm:gap-2.5 sm:px-3">
       {isMac && <div className="w-16 shrink-0" />}
 
       {/* Navigation capsule */}
-      <div className="electron-no-drag vanta-glass-subtle flex items-center gap-0.5 rounded-full p-1">
+      <div className="electron-no-drag vanta-glass-subtle flex items-center gap-0.5 rounded-full p-0.5 sm:p-1">
         <button
           onClick={onBack}
           disabled={!tab.canGoBack}
@@ -125,7 +125,7 @@ export function TitlebarOmnibox({
           onClick={onForward}
           disabled={!tab.canGoForward}
           title={lang === 'ru' ? 'Вперёд' : 'Forward'}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white disabled:opacity-30"
+          className="hidden h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white disabled:opacity-30 sm:flex"
         >
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
@@ -139,16 +139,16 @@ export function TitlebarOmnibox({
       </div>
 
       {/* Dynamic Floating Omnibox */}
-      <div className="electron-no-drag relative mx-auto flex w-full max-w-3xl flex-1 items-center">
+      <div className="electron-no-drag relative mx-auto flex min-w-0 w-full max-w-3xl flex-1 items-center">
         <div
-          className={`flex h-9 w-full items-center gap-2 rounded-full px-3 transition-all duration-200 ${
+          className={`flex h-9 w-full items-center gap-2 rounded-full px-2.5 transition-all duration-200 sm:px-3 ${
             focused
               ? 'vanta-glass shadow-glow'
               : 'vanta-glass-subtle hover:border-white/15'
           }`}
         >
           <span
-            className="flex h-5 items-center gap-1.5 rounded-full px-2 text-[10px] font-medium uppercase tracking-wider"
+            className="hidden h-5 items-center gap-1.5 rounded-full px-2 text-[10px] font-medium uppercase tracking-wider sm:flex"
             style={{
               backgroundColor: `${orbit.color}18`,
               color: orbit.color,
@@ -158,6 +158,10 @@ export function TitlebarOmnibox({
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: orbit.color }} />
             {orbit.name}
           </span>
+          <span
+            className="h-2 w-2 shrink-0 rounded-full sm:hidden"
+            style={{ backgroundColor: orbit.color }}
+          />
 
           <span className="shrink-0 text-vanta-muted">
             {isInternal ? (
@@ -229,11 +233,11 @@ export function TitlebarOmnibox({
       </div>
 
       {/* Right telemetry & action pills */}
-      <div className="electron-no-drag flex items-center gap-1.5">
+      <div className="electron-no-drag flex shrink-0 items-center gap-1.5">
         <button
           onClick={onOpenShield}
           title={copy.shield}
-          className={`vanta-glass-subtle flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition hover:border-white/20 ${
+          className={`vanta-glass-subtle hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition hover:border-white/20 md:flex ${
             shieldEnabled ? 'text-emerald-300' : 'text-vanta-muted'
           }`}
         >
@@ -244,7 +248,7 @@ export function TitlebarOmnibox({
         <button
           onClick={onToggleSplit}
           title={`${copy.splitView} (Ctrl+\\)`}
-          className={`vanta-glass-subtle flex h-8 w-8 items-center justify-center rounded-full transition hover:border-white/20 ${
+          className={`vanta-glass-subtle hidden h-8 w-8 items-center justify-center rounded-full transition hover:border-white/20 md:flex ${
             isSplitOpen ? 'border-aether-accent/40 text-aether-accent shadow-glow' : 'text-vanta-muted hover:text-white'
           }`}
         >
@@ -254,7 +258,7 @@ export function TitlebarOmnibox({
         <button
           onClick={onOpenCommand}
           title={`${copy.commandPalette} (Ctrl+K)`}
-          className="vanta-glass-subtle flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs text-vanta-muted transition hover:border-white/20 hover:text-white"
+          className="vanta-glass-subtle flex h-8 items-center gap-1.5 rounded-full px-2 text-xs text-vanta-muted transition hover:border-white/20 hover:text-white sm:px-2.5"
         >
           <Command className="h-3.5 w-3.5" />
           <span className="hidden font-mono text-[10px] text-vanta-faint sm:inline">K</span>

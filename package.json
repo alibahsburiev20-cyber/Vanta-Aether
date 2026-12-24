@@ -2,7 +2,11 @@
   "name": "vanta-aether",
   "version": "0.1.0",
   "description": "Vanta-Aether — next-generation obsidian privacy browser & anti-SEO synthesis search engine",
-  "author": "Vanta-Aether",
+  "author": {
+    "name": "Vanta-Aether",
+    "email": "dev@vantaaether.ai"
+  },
+  "homepage": "https://github.com/alibahsburiev20-cyber/Vanta-Aether",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -22,11 +26,15 @@
     "dist": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/browser": "^6.0.6",
+    "@capacitor/core": "^6.2.4",
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",

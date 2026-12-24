@@ -161,11 +161,12 @@ export function SettingsPage({ settings, isElectron, onSave }: SettingsPageProps
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold text-white">{copy.buildTitle}</h2>
               <p className="mt-1 text-xs leading-relaxed text-vanta-muted">{copy.buildDesc}</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   { os: 'Windows', ext: '.exe (NSIS + Portable)' },
                   { os: 'macOS', ext: '.dmg (arm64 + x64)' },
                   { os: 'Linux', ext: '.AppImage + .deb' },
+                  { os: 'Android', ext: '.apk (Capacitor)' },
                 ].map((target) => (
                   <div
                     key={target.os}

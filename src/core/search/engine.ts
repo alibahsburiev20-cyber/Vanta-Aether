@@ -6,12 +6,15 @@ import { AETHER_SEED_INDEX } from './seedIndex.ts';
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 4500): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const isNode = typeof window === 'undefined';
   try {
     return await fetch(url, {
       ...init,
       signal: controller.signal,
       headers: {
-        'User-Agent': 'VantaAether/0.1 (+https://github.com/alibahsburiev20-cyber/Vanta-Aether)',
+        ...(isNode
+          ? { 'User-Agent': 'VantaAether/0.1 (+https://github.com/alibahsburiev20-cyber/Vanta-Aether)' }
+          : {}),
         Accept: 'application/json, text/html;q=0.9, */*;q=0.8',
         ...(init.headers || {}),
       },

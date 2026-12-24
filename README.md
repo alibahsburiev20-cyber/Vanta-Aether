@@ -37,7 +37,10 @@
    - **Windows** → `Vanta-Aether-Windows` (`.exe` установщик NSIS + Portable)
    - **macOS** → `Vanta-Aether-macOS` (`.dmg` + `.zip` для arm64 и x64)
    - **Linux** → `Vanta-Aether-Linux` (`.AppImage` + `.deb`)
+   - **Android** → `Vanta-Aether-Android-APK` (`Vanta-Aether-android.apk` на базе Capacitor)
 3. Скачай нужный архив из раздела **Artifacts** внизу страницы запуска.
+   - На Android можно сразу установить `.apk` (разрешив установку из неизвестных источников).
+   - На iPhone и любом мобильном браузере работает **PWA-версия** с адаптивной нижней навигацией и выдвижной панелью орбит («Поделиться» → «На экран „Домой“»).
 4. Если запушить тег версии (например, `git tag v0.1.0 && git push origin v0.1.0`), GitHub автоматически создаст **Release** со всеми готовыми установщиками!
 
 ---
