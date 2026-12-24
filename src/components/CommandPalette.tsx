@@ -3,16 +3,16 @@ import {
   Briefcase,
   Code2,
   Columns2,
-  Compass,
-  Flame,
-  Ghost,
+  EyeOff,
+  Globe,
   Network,
   Palette,
   Plus,
   Search,
   Settings,
   Shield,
-  Sparkles,
+  Trash2,
+  User,
 } from 'lucide-react';
 import type { AuroraTheme, BrowserTab, Language, OrbitId } from '../core/types';
 import { buildSearchUrl } from '../core/utils';
@@ -68,110 +68,26 @@ export function CommandPalette({
   const actions = useMemo<CommandAction[]>(() => {
     const ru = language === 'ru';
     const base: CommandAction[] = [
-      {
-        id: 'newtab',
-        label: ru ? 'Открыть новую вкладку Aether' : 'Open new Aether tab',
-        hint: 'Ctrl+T',
-        group: ru ? 'Действия' : 'Actions',
-        icon: Plus,
-        run: () => onOpenTab('aether://newtab'),
-      },
-      {
-        id: 'graph',
-        label: ru ? 'Открыть пространственный граф орбит' : 'Open Spatial Orbit Graph',
-        hint: ':graph',
-        group: ru ? 'Навигация' : 'Navigation',
-        icon: Network,
-        run: () => onNavigate('aether://graph'),
-      },
-      {
-        id: 'shield',
-        label: ru ? 'Открыть Щит и радар трекеров' : 'Open Shield & Tracker Radar',
-        hint: ':shield',
-        group: ru ? 'Навигация' : 'Navigation',
-        icon: Shield,
-        run: () => onNavigate('aether://shield'),
-      },
-      {
-        id: 'split',
-        label: ru ? 'Переключить режим двух экранов' : 'Toggle Split View',
-        hint: 'Ctrl+\\',
-        group: ru ? 'Действия' : 'Actions',
-        icon: Columns2,
-        run: onToggleSplit,
-      },
-      {
-        id: 'settings',
-        label: ru ? 'Настройки Vanta-Aether' : 'Vanta-Aether Settings',
-        hint: ':settings',
-        group: ru ? 'Навигация' : 'Navigation',
-        icon: Settings,
-        run: () => onNavigate('aether://settings'),
-      },
-      {
-        id: 'orbit-aether',
-        label: ru ? 'Переключить на орбиту Aether' : 'Switch to Aether Orbit',
-        group: ru ? 'Орбиты' : 'Orbits',
-        icon: Compass,
-        run: () => onSwitchOrbit('aether'),
-      },
-      {
-        id: 'orbit-work',
-        label: ru ? 'Переключить на орбиту Work' : 'Switch to Work Orbit',
-        group: ru ? 'Орбиты' : 'Orbits',
-        icon: Briefcase,
-        run: () => onSwitchOrbit('work'),
-      },
-      {
-        id: 'orbit-ghost',
-        label: ru ? 'Переключить на стелс-орбиту Ghost' : 'Switch to Ghost Stealth Orbit',
-        group: ru ? 'Орбиты' : 'Orbits',
-        icon: Ghost,
-        run: () => onSwitchOrbit('ghost'),
-      },
-      {
-        id: 'vaporize',
-        label: ru ? 'Испарить сессию Ghost' : 'Vaporize Ghost session',
-        group: ru ? 'Приватность' : 'Privacy',
-        icon: Flame,
-        run: onVaporizeGhost,
-      },
-      {
-        id: 'theme-glacier',
-        label: ru ? 'Тема: Glacier (Ледяной циан)' : 'Theme: Glacier Cyan',
-        group: ru ? 'Темы' : 'Themes',
-        icon: Palette,
-        run: () => onSetTheme('glacier'),
-      },
-      {
-        id: 'theme-nebula',
-        label: ru ? 'Тема: Nebula (Эфирный фиолет)' : 'Theme: Nebula Violet',
-        group: ru ? 'Темы' : 'Themes',
-        icon: Palette,
-        run: () => onSetTheme('nebula'),
-      },
-      {
-        id: 'theme-solar',
-        label: ru ? 'Тема: Solar (Янтарь)' : 'Theme: Solar Ember',
-        group: ru ? 'Темы' : 'Themes',
-        icon: Palette,
-        run: () => onSetTheme('solar'),
-      },
-      {
-        id: 'theme-emerald',
-        label: ru ? 'Тема: Emerald (Северное сияние)' : 'Theme: Emerald Mist',
-        group: ru ? 'Темы' : 'Themes',
-        icon: Palette,
-        run: () => onSetTheme('emerald'),
-      },
+      { id: 'newtab', label: ru ? 'Новая вкладка' : 'New tab', hint: 'Ctrl+T', group: ru ? 'Действия' : 'Actions', icon: Plus, run: () => onOpenTab('aether://newtab') },
+      { id: 'split', label: ru ? 'Два окна рядом' : 'Split view', hint: 'Ctrl+\\', group: ru ? 'Действия' : 'Actions', icon: Columns2, run: onToggleSplit },
+      { id: 'graph', label: ru ? 'Карта вкладок' : 'Tab map', group: ru ? 'Разделы' : 'Pages', icon: Network, run: () => onNavigate('aether://graph') },
+      { id: 'shield', label: ru ? 'Защита и блокировщик' : 'Privacy shield', group: ru ? 'Разделы' : 'Pages', icon: Shield, run: () => onNavigate('aether://shield') },
+      { id: 'settings', label: ru ? 'Настройки' : 'Settings', group: ru ? 'Разделы' : 'Pages', icon: Settings, run: () => onNavigate('aether://settings') },
+      { id: 'orbit-aether', label: ru ? 'Профиль: Личный' : 'Profile: Personal', group: ru ? 'Профили' : 'Profiles', icon: User, run: () => onSwitchOrbit('aether') },
+      { id: 'orbit-work', label: ru ? 'Профиль: Работа' : 'Profile: Work', group: ru ? 'Профили' : 'Profiles', icon: Briefcase, run: () => onSwitchOrbit('work') },
+      { id: 'orbit-ghost', label: ru ? 'Профиль: Инкогнито' : 'Profile: Incognito', group: ru ? 'Профили' : 'Profiles', icon: EyeOff, run: () => onSwitchOrbit('ghost') },
+      { id: 'vaporize', label: ru ? 'Очистить инкогнито' : 'Clear incognito data', group: ru ? 'Приватность' : 'Privacy', icon: Trash2, run: onVaporizeGhost },
+      { id: 'theme-glacier', label: ru ? 'Тема: Тёмная' : 'Theme: Dark', group: ru ? 'Темы' : 'Themes', icon: Palette, run: () => onSetTheme('glacier') },
+      { id: 'theme-nebula', label: ru ? 'Тема: Чёрная (OLED)' : 'Theme: Black (OLED)', group: ru ? 'Темы' : 'Themes', icon: Palette, run: () => onSetTheme('nebula') },
+      { id: 'theme-solar', label: ru ? 'Тема: Графит' : 'Theme: Warm', group: ru ? 'Темы' : 'Themes', icon: Palette, run: () => onSetTheme('solar') },
+      { id: 'theme-emerald', label: ru ? 'Тема: Светлая' : 'Theme: Light', group: ru ? 'Темы' : 'Themes', icon: Palette, run: () => onSetTheme('emerald') },
     ];
 
     const tabActions: CommandAction[] = tabs.map((tab) => ({
       id: `tab_${tab.id}`,
       label: tab.title,
-      hint: tab.orbit.toUpperCase(),
-      group: ru ? 'Открытые вкладки' : 'Open Tabs',
-      icon: Sparkles,
+      group: ru ? 'Вкладки' : 'Tabs',
+      icon: Globe,
       run: () => onFocusTab(tab.id),
     }));
 
@@ -179,7 +95,7 @@ export function CommandPalette({
       ? [
           {
             id: 'search_direct',
-            label: ru ? `Искать «${query.trim()}» в Aether` : `Search “${query.trim()}” in Aether`,
+            label: ru ? `Найти «${query.trim()}»` : `Search “${query.trim()}”`,
             hint: 'Enter',
             group: ru ? 'Поиск' : 'Search',
             icon: Search,
@@ -187,7 +103,7 @@ export function CommandPalette({
           },
           {
             id: 'search_code',
-            label: ru ? `Искать код: «${query.trim()}»` : `Search code: “${query.trim()}”`,
+            label: ru ? `Поиск по коду: «${query.trim()}»` : `Search code: “${query.trim()}”`,
             hint: '!code',
             group: ru ? 'Поиск' : 'Search',
             icon: Code2,
@@ -217,16 +133,13 @@ export function CommandPalette({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-[14vh] backdrop-blur-sm"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/55 px-4 pt-[12vh]" onClick={onClose}>
       <div
-        className="vanta-glass animate-aether-in w-full max-w-xl overflow-hidden rounded-2xl shadow-obsidian"
+        className="chrome-surface animate-aether-in w-full max-w-lg overflow-hidden rounded-xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
-          <Search className="h-4 w-4 text-aether-accent" />
+        <div className="flex items-center gap-2.5 border-b px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+          <Search className="h-4 w-4 chrome-text-muted" />
           <input
             ref={inputRef}
             value={query}
@@ -248,22 +161,15 @@ export function CommandPalette({
                 onClose();
               }
             }}
-            placeholder={
-              language === 'ru'
-                ? 'Введите команду, тему, орбиту или запрос для поиска…'
-                : 'Type a command, theme, orbit, or search query…'
-            }
-            className="w-full bg-transparent text-sm text-white placeholder:text-vanta-faint focus:outline-none"
+            placeholder={language === 'ru' ? 'Поиск команды, вкладки или сайта…' : 'Search commands, tabs, or web…'}
+            className="w-full bg-transparent text-sm chrome-text placeholder:opacity-50 focus:outline-none"
           />
-          <button
-            onClick={onClose}
-            className="rounded-md border border-white/10 px-1.5 py-0.5 font-mono text-[10px] text-vanta-faint hover:text-white"
-          >
-            ESC
+          <button onClick={onClose} className="rounded px-1.5 py-0.5 text-[10px] chrome-text-muted" style={{ backgroundColor: 'var(--bg-hover)' }}>
+            Esc
           </button>
         </div>
 
-        <div className="max-h-[360px] overflow-y-auto p-2">
+        <div className="max-h-[340px] overflow-y-auto p-1.5">
           {actions.map((action, idx) => {
             const Icon = action.icon;
             const active = idx === selectedIndex;
@@ -272,22 +178,17 @@ export function CommandPalette({
                 key={action.id}
                 onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => runAction(action)}
-                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
-                  active ? 'bg-aether-accent/15 text-white' : 'text-vanta-muted hover:text-white'
-                }`}
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition"
+                style={{
+                  backgroundColor: active ? 'var(--bg-hover)' : 'transparent',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-aether-accent' : 'text-vanta-faint'}`} />
-                  <span className="truncate text-[13px]">{action.label}</span>
+                  <Icon className="h-4 w-4 shrink-0 chrome-text-muted" />
+                  <span className="truncate">{action.label}</span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-[10px] text-vanta-faint">{action.group}</span>
-                  {action.hint && (
-                    <span className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-vanta-muted">
-                      {action.hint}
-                    </span>
-                  )}
-                </div>
+                <span className="shrink-0 text-[11px] chrome-text-muted">{action.hint || action.group}</span>
               </button>
             );
           })}

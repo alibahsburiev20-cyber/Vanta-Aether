@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Network, Plus, Sparkles, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { ORBITS } from '../../core/blocklist';
 import type { BookmarkItem, BrowserTab, Language, OrbitId } from '../../core/types';
 import { extractDomain, truncate } from '../../core/utils';
@@ -47,13 +47,13 @@ export function GraphPage({
   const [selected, setSelected] = useState<PositionedNode | null>(null);
 
   const width = 1040;
-  const height = 600;
+  const height = 580;
 
   const { nodes, edges } = useMemo(() => {
     const orbitCenters: Record<OrbitId, { x: number; y: number }> = {
-      aether: { x: 520, y: 270 },
-      work: { x: 250, y: 360 },
-      ghost: { x: 790, y: 360 },
+      aether: { x: 520, y: 265 },
+      work: { x: 245, y: 355 },
+      ghost: { x: 795, y: 355 },
     };
 
     const resultNodes: PositionedNode[] = [];
@@ -68,7 +68,7 @@ export function GraphPage({
         id: `orbit_${orbitId}`,
         kind: 'orbit',
         label: profile.name,
-        sublabel: profile.ephemeral ? 'RAM ONLY' : profile.partition,
+        sublabel: profile.ephemeral ? (language === 'ru' ? 'Только в памяти' : 'RAM only') : (language === 'ru' ? 'Профиль' : 'Profile'),
         orbit: orbitId,
         color: profile.color,
         x: oPos.x,
@@ -78,7 +78,7 @@ export function GraphPage({
       const oTabs = tabs.filter((tab) => tab.orbit === orbitId);
       oTabs.forEach((tab, i) => {
         const angle = (i / Math.max(1, oTabs.length)) * Math.PI * 2 - Math.PI / 2;
-        const radius = 128 + (i % 2) * 28;
+        const radius = 126 + (i % 2) * 26;
         const id = `tab_${tab.id}`;
         const pos = overrides[id] || {
           x: oPos.x + Math.cos(angle) * radius,
@@ -106,11 +106,11 @@ export function GraphPage({
       const oBookmarks = bookmarks.filter((bm) => bm.orbit === orbitId).slice(0, 4);
       oBookmarks.forEach((bm, i) => {
         const angle = (i / Math.max(1, oBookmarks.length)) * Math.PI * 1.4 + Math.PI * 0.8;
-        const radius = 215;
+        const radius = 210;
         const id = `bm_${bm.id}`;
         const pos = overrides[id] || {
           x: Math.min(width - 70, Math.max(70, oPos.x + Math.cos(angle) * radius)),
-          y: Math.min(height - 60, Math.max(60, oPos.y + Math.sin(angle) * (radius * 0.68))),
+          y: Math.min(height - 60, Math.max(60, oPos.y + Math.sin(angle) * (radius * 0.65))),
         };
         resultNodes.push({
           id,
@@ -128,7 +128,7 @@ export function GraphPage({
     });
 
     return { nodes: resultNodes, edges: resultEdges };
-  }, [tabs, bookmarks, filterOrbit, overrides]);
+  }, [tabs, bookmarks, filterOrbit, overrides, language]);
 
   const nodeMap = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
 
@@ -147,47 +147,43 @@ export function GraphPage({
   };
 
   return (
-    <div className="vanta-grid-bg flex h-full w-full flex-col overflow-hidden p-5">
+    <div className="chrome-canvas flex h-full w-full flex-col overflow-hidden p-4 sm:p-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <Network className="h-4.5 w-4.5 text-aether-accent" />
-            <h1 className="text-lg font-semibold text-white">{copy.graph}</h1>
-          </div>
-          <p className="mt-0.5 text-xs text-vanta-muted">
+          <h1 className="text-lg font-semibold chrome-text">{copy.graph}</h1>
+          <p className="text-xs chrome-text-muted">
             {language === 'ru'
-              ? 'Перетаскивайте узлы, чтобы организовать созвездия вкладок и орбит.'
-              : 'Drag nodes freely to organize tab constellations across orbits.'}
+              ? 'Перетаскивайте узлы, двойной клик — открыть вкладку или закладку.'
+              : 'Drag nodes to rearrange; double-click to open a tab or bookmark.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['all', 'aether', 'work', 'ghost'] as const).map((id) => (
             <button
               key={id}
               onClick={() => setFilterOrbit(id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                filterOrbit === id
-                  ? 'bg-white/12 text-white ring-1 ring-white/20'
-                  : 'bg-white/[0.03] text-vanta-muted hover:text-white'
-              }`}
+              className="rounded-lg border px-3 py-1 text-xs font-medium transition"
+              style={{
+                borderColor: filterOrbit === id ? 'var(--link-color)' : 'var(--border-subtle)',
+                backgroundColor: filterOrbit === id ? 'var(--bg-hover)' : 'transparent',
+                color: filterOrbit === id ? 'var(--text-primary)' : 'var(--text-secondary)',
+              }}
             >
               {id === 'all' ? (language === 'ru' ? 'Все' : 'All') : ORBITS[id].name}
             </button>
           ))}
           <button
             onClick={() => setOverrides({})}
-            className="ml-1 rounded-full border border-white/[0.08] px-3 py-1 text-xs text-vanta-muted transition hover:text-white"
+            className="chrome-hover rounded-lg border px-3 py-1 text-xs chrome-text-secondary"
+            style={{ borderColor: 'var(--border-subtle)' }}
           >
             {language === 'ru' ? 'Сброс' : 'Reset'}
           </button>
         </div>
       </div>
 
-      {/* Interactive SVG Constellation Canvas */}
-      <div className="vanta-glass relative min-h-0 flex-1 overflow-hidden rounded-2xl">
-        <div className="vanta-dot-matrix pointer-events-none absolute inset-0 opacity-40" />
-
+      <div className="chrome-surface relative min-h-0 flex-1 overflow-hidden rounded-xl">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
@@ -207,9 +203,9 @@ export function GraphPage({
                 y1={from.y}
                 x2={to.x}
                 y2={to.y}
-                stroke={`${edge.color}${edge.dashed ? '36' : '66'}`}
-                strokeWidth={edge.dashed ? 1 : 1.6}
-                strokeDasharray={edge.dashed ? '4 5' : undefined}
+                stroke="var(--border-strong)"
+                strokeWidth={edge.dashed ? 1 : 1.5}
+                strokeDasharray={edge.dashed ? '4 4' : undefined}
               />
             );
           })}
@@ -218,7 +214,7 @@ export function GraphPage({
             const isOrbit = node.kind === 'orbit';
             const isBookmark = node.kind === 'bookmark';
             const isCurrent = node.tabId === activeTabId;
-            const r = isOrbit ? 34 : isBookmark ? 12 : isCurrent ? 20 : 16;
+            const r = isOrbit ? 36 : isBookmark ? 11 : isCurrent ? 18 : 14;
 
             return (
               <g
@@ -236,30 +232,24 @@ export function GraphPage({
                   else if (node.kind === 'orbit') onNewTab(node.orbit);
                 }}
               >
-                {(isOrbit || isCurrent) && (
-                  <circle r={r + 10} fill={`${node.color}16`} />
-                )}
                 <circle
                   r={r}
-                  fill={isOrbit ? '#0a0d16' : '#080a12'}
+                  fill="var(--bg-canvas)"
                   stroke={node.color}
-                  strokeWidth={isOrbit || isCurrent ? 2.2 : 1.3}
-                  strokeOpacity={isBookmark ? 0.65 : 1}
+                  strokeWidth={isOrbit || isCurrent ? 2 : 1.4}
                 />
-                {isOrbit && (
-                  <text y={4} textAnchor="middle" fill="#fff" fontSize={12} fontWeight={600}>
+                {isOrbit ? (
+                  <text y={4} textAnchor="middle" fill="var(--text-primary)" fontSize={11} fontWeight={600}>
                     {node.label}
                   </text>
-                )}
-                {!isOrbit && (
+                ) : (
                   <>
-                    <circle r={isBookmark ? 3 : 4.5} fill={node.color} />
+                    <circle r={isBookmark ? 3 : 4} fill={node.color} />
                     <text
                       y={r + 15}
                       textAnchor="middle"
-                      fill={isCurrent ? '#ffffff' : '#cbd5e1'}
+                      fill="var(--text-primary)"
                       fontSize={10.5}
-                      fontFamily="Inter, sans-serif"
                     >
                       {node.label}
                     </text>
@@ -270,31 +260,28 @@ export function GraphPage({
           })}
         </svg>
 
-        {/* Inspector Pill */}
         {selected && (
-          <div className="vanta-glass animate-aether-in absolute bottom-4 right-4 flex w-72 flex-col gap-2 rounded-2xl p-3.5">
+          <div className="chrome-surface animate-aether-in absolute bottom-3 right-3 w-64 rounded-xl p-3 shadow-xl">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase" style={{ color: selected.color }}>
-                  <Sparkles className="h-3 w-3" />
-                  {selected.kind} · {selected.orbit}
-                </div>
-                <div className="mt-1 truncate text-sm font-semibold text-white">{selected.label}</div>
-                <div className="truncate font-mono text-[10px] text-vanta-faint">{selected.sublabel}</div>
+                <div className="text-[10px] font-medium uppercase chrome-text-muted">{ORBITS[selected.orbit].name}</div>
+                <div className="mt-0.5 truncate text-sm font-semibold chrome-text">{selected.label}</div>
+                <div className="truncate text-[11px] chrome-text-muted">{selected.sublabel}</div>
               </div>
               <button
                 onClick={() => setSelected(null)}
-                className="rounded-lg p-1 text-vanta-muted hover:bg-white/10 hover:text-white"
+                className="chrome-hover rounded p-1 chrome-text-muted"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="flex gap-2">
+            <div className="mt-2.5 flex gap-2">
               {selected.tabId && (
                 <>
                   <button
                     onClick={() => onFocusTab(selected.tabId!)}
-                    className="flex-1 rounded-xl bg-aether-accent/18 py-1.5 text-xs font-medium text-white ring-1 ring-aether-accent/40 hover:bg-aether-accent/28"
+                    className="flex-1 rounded-lg py-1.5 text-xs font-medium"
+                    style={{ backgroundColor: 'var(--link-color)', color: '#0b0c10' }}
                   >
                     {language === 'ru' ? 'Перейти' : 'Focus'}
                   </button>
@@ -303,7 +290,7 @@ export function GraphPage({
                       onCloseTab(selected.tabId!);
                       setSelected(null);
                     }}
-                    className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-200 hover:bg-rose-500/20"
+                    className="chrome-input chrome-hover rounded-lg px-3 py-1.5 text-xs"
                   >
                     {language === 'ru' ? 'Закрыть' : 'Close'}
                   </button>
@@ -312,7 +299,8 @@ export function GraphPage({
               {selected.kind === 'bookmark' && selected.url && (
                 <button
                   onClick={() => onOpenUrl(selected.url!)}
-                  className="flex-1 rounded-xl bg-aether-accent/18 py-1.5 text-xs font-medium text-white ring-1 ring-aether-accent/40 hover:bg-aether-accent/28"
+                  className="flex-1 rounded-lg py-1.5 text-xs font-medium"
+                  style={{ backgroundColor: 'var(--link-color)', color: '#0b0c10' }}
                 >
                   {language === 'ru' ? 'Открыть' : 'Open'}
                 </button>
@@ -320,7 +308,7 @@ export function GraphPage({
               {selected.kind === 'orbit' && (
                 <button
                   onClick={() => onNewTab(selected.orbit)}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/10 py-1.5 text-xs font-medium text-white hover:bg-white/15"
+                  className="chrome-input chrome-hover flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-medium"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {copy.newTab}

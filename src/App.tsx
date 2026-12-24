@@ -23,39 +23,9 @@ export default function App() {
   if (!activeTab) return null;
 
   return (
-    <div className="relative flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#040407] text-vanta-ink">
-      {/* Subtle obsidian horizon ambient backdrop */}
-      <div
-        className="pointer-events-none fixed inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 55% 40% at 50% 0%, rgb(var(--aether-accent-rgb) / 0.08), transparent 65%), #040407',
-        }}
-      />
-
-      {/* Floating glass topbar + omnibox */}
-      <TitlebarOmnibox
-        tab={activeTab}
-        activeOrbit={store.activeOrbit}
-        totalBlocked={vault.shieldStats.totalBlocked}
-        shieldEnabled={vault.settings.shield.enabled}
-        isBookmarked={isBookmarked}
-        isSplitOpen={Boolean(splitTab)}
-        isElectron={store.isElectron}
-        isMaximized={store.isMaximized}
-        settings={vault.settings}
-        onNavigate={store.navigateActive}
-        onBack={() => store.goBack(activeTab.id)}
-        onForward={() => store.goForward(activeTab.id)}
-        onReload={() => setReloadNonce((n) => n + 1)}
-        onToggleBookmark={() => store.toggleBookmark(activeTab.url, activeTab.title, activeTab.orbit)}
-        onOpenShield={() => store.navigateActive('aether://shield')}
-        onToggleSplit={store.toggleSplitView}
-        onOpenCommand={() => store.setCommandOpen(true)}
-      />
-
-      {/* Main spatial workspace: Orbit Rail (desktop) + Primary Viewport (+ Optional Split View) */}
-      <main className="relative z-10 flex min-h-0 flex-1 gap-2.5 px-2 pb-2 pt-1 sm:px-2.5 sm:pb-2.5 sm:pt-1.5">
+    <div className="chrome-canvas flex h-[100dvh] w-screen flex-col overflow-hidden">
+      {/* Main browser layout: Left sidebar (Arc/Edge style) + Right column (Toolbar + Content) */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <OrbitRail
           expanded={vault.settings.railExpanded}
           activeOrbit={store.activeOrbit}
@@ -75,56 +45,85 @@ export default function App() {
           onFocusTab={store.focusTab}
           onCloseTab={store.closeTab}
           onNewTab={() => store.openTab('aether://newtab', { orbit: store.activeOrbit })}
-          onOpenInternal={store.navigateActive}
+          onOpenInternal={(url) => {
+            if (!store.isElectron && /^https?:\/\//i.test(url)) {
+              openExternal(url);
+            }
+            store.navigateActive(url);
+          }}
           onVaporizeGhost={store.vaporizeGhost}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 gap-2.5">
-          <BrowserViewport
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <TitlebarOmnibox
             tab={activeTab}
-            allTabs={store.tabs}
-            vault={vault}
+            activeOrbit={store.activeOrbit}
+            totalBlocked={vault.shieldStats.totalBlocked}
+            shieldEnabled={vault.settings.shield.enabled}
+            isBookmarked={isBookmarked}
+            isSplitOpen={Boolean(splitTab)}
             isElectron={store.isElectron}
-            reloadNonce={reloadNonce}
-            onNavigate={store.navigateTab}
-            onOpenTab={store.openTab}
-            onFocusTab={store.focusTab}
-            onCloseTab={store.closeTab}
-            onUpdateMeta={store.updateTabMeta}
-            onToggleBookmark={(url, title) => store.toggleBookmark(url, title, activeTab.orbit)}
-            onSaveSettings={store.saveSettings}
-            onClearHistory={() => store.clearHistory()}
-            onVaporizeGhost={store.vaporizeGhost}
-            onOpenReader={setReaderUrl}
-            onOpenExternal={openExternal}
+            isMaximized={store.isMaximized}
+            settings={vault.settings}
+            onNavigate={(input) => {
+              store.navigateActive(input);
+            }}
+            onBack={() => store.goBack(activeTab.id)}
+            onForward={() => store.goForward(activeTab.id)}
+            onReload={() => setReloadNonce((n) => n + 1)}
+            onToggleBookmark={() => store.toggleBookmark(activeTab.url, activeTab.title, activeTab.orbit)}
+            onOpenShield={() => store.navigateActive('aether://shield')}
+            onToggleSplit={store.toggleSplitView}
+            onOpenCommand={() => store.setCommandOpen(true)}
           />
 
-          {splitTab && (
+          <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
             <BrowserViewport
-              tab={splitTab}
+              tab={activeTab}
               allTabs={store.tabs}
               vault={vault}
               isElectron={store.isElectron}
-              isSplitPane
               reloadNonce={reloadNonce}
               onNavigate={store.navigateTab}
               onOpenTab={store.openTab}
               onFocusTab={store.focusTab}
               onCloseTab={store.closeTab}
-              onCloseSplit={() => store.setSplitTabId(null)}
               onUpdateMeta={store.updateTabMeta}
-              onToggleBookmark={(url, title) => store.toggleBookmark(url, title, splitTab.orbit)}
+              onToggleBookmark={(url, title) => store.toggleBookmark(url, title, activeTab.orbit)}
               onSaveSettings={store.saveSettings}
               onClearHistory={() => store.clearHistory()}
               onVaporizeGhost={store.vaporizeGhost}
               onOpenReader={setReaderUrl}
               onOpenExternal={openExternal}
             />
-          )}
-        </div>
-      </main>
 
-      {/* Mobile Bottom Dock & Orbits/Tabs Drawer */}
+            {splitTab && (
+              <BrowserViewport
+                tab={splitTab}
+                allTabs={store.tabs}
+                vault={vault}
+                isElectron={store.isElectron}
+                isSplitPane
+                reloadNonce={reloadNonce}
+                onNavigate={store.navigateTab}
+                onOpenTab={store.openTab}
+                onFocusTab={store.focusTab}
+                onCloseTab={store.closeTab}
+                onCloseSplit={() => store.setSplitTabId(null)}
+                onUpdateMeta={store.updateTabMeta}
+                onToggleBookmark={(url, title) => store.toggleBookmark(url, title, splitTab.orbit)}
+                onSaveSettings={store.saveSettings}
+                onClearHistory={() => store.clearHistory()}
+                onVaporizeGhost={store.vaporizeGhost}
+                onOpenReader={setReaderUrl}
+                onOpenExternal={openExternal}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Dock & Tabs Drawer */}
       <MobileNav
         drawerOpen={mobileDrawerOpen}
         activeOrbit={store.activeOrbit}
@@ -138,7 +137,12 @@ export default function App() {
         onFocusTab={store.focusTab}
         onCloseTab={store.closeTab}
         onNewTab={() => store.openTab('aether://newtab', { orbit: store.activeOrbit })}
-        onNavigate={store.navigateActive}
+        onNavigate={(url) => {
+          if (!store.isElectron && /^https?:\/\//i.test(url)) {
+            openExternal(url);
+          }
+          store.navigateActive(url);
+        }}
         onVaporizeGhost={store.vaporizeGhost}
       />
 
@@ -165,9 +169,8 @@ export default function App() {
         onOpenExternal={openExternal}
       />
 
-      {/* Subtle floating toast */}
       {store.toast && (
-        <div className="vanta-glass animate-aether-in fixed bottom-20 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium text-white shadow-glow md:bottom-5">
+        <div className="chrome-surface animate-aether-in fixed bottom-20 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-lg px-4 py-2 text-xs font-medium chrome-text shadow-lg md:bottom-5">
           {store.toast}
         </div>
       )}

@@ -1,14 +1,15 @@
-import { useEffect, useRef } from 'react';
-import { BookOpen, ExternalLink, Info, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, ExternalLink, RotateCw, X } from 'lucide-react';
 import { ORBITS } from '../core/blocklist';
 import type { BrowserTab, OrbitId, SearchLens, VantaSettings, VaultSnapshot } from '../core/types';
-import { isAetherUrl, parseAetherUrl } from '../core/utils';
+import { extractDomain, isAetherUrl, parseAetherUrl } from '../core/utils';
 import { t } from '../i18n';
 import { GraphPage } from './pages/GraphPage';
 import { NewTabPage } from './pages/NewTabPage';
 import { SearchPage } from './pages/SearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ShieldPage } from './pages/ShieldPage';
+import { SiteFavicon } from './SiteFavicon';
 
 interface BrowserViewportProps {
   tab: BrowserTab;
@@ -55,6 +56,14 @@ export function BrowserViewport({
   const lang = settings.language;
   const copy = t(lang);
 
+  const [tryIframe, setTryIframe] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTryIframe(false);
+    setLoadError(null);
+  }, [tab.url]);
+
   const webviewRef = useRef<
     (HTMLElement & {
       reload?: () => void;
@@ -71,7 +80,10 @@ export function BrowserViewport({
     const wv = webviewRef.current;
     if (!wv) return;
 
-    const onStart = () => onUpdateMeta(tab.id, { isLoading: true });
+    const onStart = () => {
+      setLoadError(null);
+      onUpdateMeta(tab.id, { isLoading: true });
+    };
     const onStop = () => {
       onUpdateMeta(tab.id, {
         isLoading: false,
@@ -79,6 +91,13 @@ export function BrowserViewport({
         canGoBack: Boolean(wv.canGoBack?.()),
         canGoForward: Boolean(wv.canGoForward?.()),
       });
+    };
+    const onFail = (e: Event) => {
+      const ev = e as CustomEvent & { errorCode?: number; errorDescription?: string; isMainFrame?: boolean };
+      if (ev.isMainFrame && ev.errorCode && ev.errorCode !== -3) {
+        setLoadError(ev.errorDescription || `Error ${ev.errorCode}`);
+        onUpdateMeta(tab.id, { isLoading: false });
+      }
     };
     const onTitle = (e: Event) => {
       const ev = e as CustomEvent & { title?: string };
@@ -97,6 +116,7 @@ export function BrowserViewport({
 
     wv.addEventListener('did-start-loading', onStart);
     wv.addEventListener('did-stop-loading', onStop);
+    wv.addEventListener('did-fail-load', onFail);
     wv.addEventListener('page-title-updated', onTitle);
     wv.addEventListener('did-navigate', onDidNav);
     wv.addEventListener('did-navigate-in-page', onDidNav);
@@ -104,6 +124,7 @@ export function BrowserViewport({
     return () => {
       wv.removeEventListener('did-start-loading', onStart);
       wv.removeEventListener('did-stop-loading', onStop);
+      wv.removeEventListener('did-fail-load', onFail);
       wv.removeEventListener('page-title-updated', onTitle);
       wv.removeEventListener('did-navigate', onDidNav);
       wv.removeEventListener('did-navigate-in-page', onDidNav);
@@ -112,8 +133,19 @@ export function BrowserViewport({
 
   useEffect(() => {
     if (!isElectron || isAetherUrl(tab.url) || reloadNonce === 0) return;
+    setLoadError(null);
     webviewRef.current?.reload?.();
   }, [reloadNonce, isElectron, tab.url]);
+
+  const handleLinkOpen = (url: string) => {
+    if (!isElectron && !isAetherUrl(url)) {
+      // In Web Preview / Android APK, open real websites immediately so links always work!
+      onOpenExternal(url);
+      onNavigate(tab.id, url);
+      return;
+    }
+    onNavigate(tab.id, url);
+  };
 
   const renderContent = () => {
     if (isAetherUrl(tab.url)) {
@@ -128,8 +160,14 @@ export function BrowserViewport({
             initialLens={lens}
             settings={settings}
             bookmarks={vault.bookmarks}
-            onNavigate={(url) => onNavigate(tab.id, url)}
-            onOpenNewTab={(url) => onOpenTab(url, { orbit: tab.orbit, parentId: tab.id })}
+            onNavigate={handleLinkOpen}
+            onOpenNewTab={(url) => {
+              if (!isElectron && !isAetherUrl(url)) {
+                onOpenExternal(url);
+              } else {
+                onOpenTab(url, { orbit: tab.orbit, parentId: tab.id });
+              }
+            }}
             onOpenSplit={(url) => onOpenTab(url, { orbit: tab.orbit, asSplit: true, parentId: tab.id })}
             onOpenReader={onOpenReader}
             onToggleBookmark={onToggleBookmark}
@@ -146,7 +184,7 @@ export function BrowserViewport({
             language={lang}
             onFocusTab={onFocusTab}
             onCloseTab={onCloseTab}
-            onOpenUrl={(url) => onNavigate(tab.id, url)}
+            onOpenUrl={handleLinkOpen}
             onNewTab={(orbit) => onOpenTab('aether://newtab', { orbit })}
           />
         );
@@ -178,76 +216,156 @@ export function BrowserViewport({
           orbit={tab.orbit}
           vault={vault}
           isElectron={isElectron}
-          onNavigate={(url) => onNavigate(tab.id, url)}
+          onNavigate={handleLinkOpen}
           onOpenTab={(url) => onOpenTab(url, { orbit: tab.orbit, parentId: tab.id })}
         />
       );
     }
 
-    // Real Chromium <webview> in compiled Electron desktop app
+    // Native Chromium <webview> in compiled Electron desktop app (100% real browser rendering)
     if (isElectron) {
       const partition = ORBITS[tab.orbit].partition;
       return (
-        <webview
-          ref={webviewRef as React.RefObject<HTMLElement>}
-          src={tab.url}
-          partition={partition}
-          allowpopups={true}
-          className="h-full w-full bg-white"
-        />
+        <div className="relative flex h-full w-full flex-col bg-white">
+          {tab.isLoading && (
+            <div className="h-[2px] w-full overflow-hidden bg-transparent">
+              <div className="h-full w-1/3 animate-pulse" style={{ backgroundColor: 'var(--link-color)' }} />
+            </div>
+          )}
+          {loadError ? (
+            <div className="chrome-canvas flex h-full w-full flex-col items-center justify-center p-6 text-center">
+              <SiteFavicon url={tab.url} size={32} className="mb-3" />
+              <h2 className="text-base font-semibold chrome-text">
+                {lang === 'ru' ? 'Не удалось загрузить страницу' : 'This site can’t be reached'}
+              </h2>
+              <p className="mt-1 max-w-md text-xs chrome-text-muted">{loadError}</p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setLoadError(null);
+                    webviewRef.current?.reload?.();
+                  }}
+                  className="chrome-surface chrome-hover flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium chrome-text"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  {lang === 'ru' ? 'Повторить' : 'Reload'}
+                </button>
+                <button
+                  onClick={() => onOpenExternal(tab.url)}
+                  className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium"
+                  style={{ backgroundColor: 'var(--link-color)', color: '#0b0c10' }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {copy.openExternal}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <webview
+              ref={webviewRef as React.RefObject<HTMLElement>}
+              src={tab.url}
+              partition={partition}
+              allowpopups={true}
+              className="h-full w-full flex-1 bg-white"
+            />
+          )}
+        </div>
       );
     }
 
-    // Mobile / Web Live Preview graceful browser shell with Reader View & External Browser (Chrome Custom Tab on Android)
-    return (
-      <div className="flex h-full w-full flex-col bg-[#07080d]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0a0c14] px-3 py-2 text-xs sm:px-4">
-          <div className="flex min-w-0 items-center gap-2 text-vanta-muted">
-            <Info className="h-3.5 w-3.5 shrink-0 text-aether-accent" />
-            <span className="truncate">
-              <strong className="font-medium text-white">{copy.webPreviewBannerTitle}:</strong>{' '}
-              <span className="hidden sm:inline">{copy.webPreviewBannerBody}</span>
-              <span className="sm:hidden">{tab.url}</span>
-            </span>
+    // Web Preview / Mobile PWA: NEVER dump blocked sites into a broken white iframe!
+    if (tryIframe) {
+      return (
+        <div className="flex h-full w-full flex-col">
+          <div
+            className="chrome-bar flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <span className="truncate chrome-text-muted">{tab.url}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              <button onClick={() => onOpenExternal(tab.url)} className="chrome-link font-medium">
+                {copy.openExternal}
+              </button>
+              <button onClick={() => setTryIframe(false)} className="chrome-text-muted hover:text-[var(--text-primary)]">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              onClick={() => onOpenReader(tab.url)}
-              className="flex items-center gap-1.5 rounded-lg bg-aether-accent/15 px-2.5 py-1 text-[11px] font-medium text-aether-accent ring-1 ring-aether-accent/35 hover:bg-aether-accent/25 hover:text-white"
-            >
-              <BookOpen className="h-3 w-3" />
-              {copy.openReader}
-            </button>
+          <iframe
+            key={`${tab.url}-${reloadNonce}`}
+            src={tab.url}
+            title={tab.title}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            className="h-full w-full flex-1 bg-white"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="chrome-canvas flex h-full w-full flex-col items-center justify-center px-6 py-10 text-center">
+        <div className="chrome-surface flex max-w-md flex-col items-center rounded-2xl p-6 sm:p-7">
+          <div className="chrome-input flex h-12 w-12 items-center justify-center rounded-xl">
+            <SiteFavicon url={tab.url} size={24} />
+          </div>
+          <h2 className="mt-4 text-lg font-semibold chrome-text">{extractDomain(tab.url)}</h2>
+          <p className="mt-1 max-w-full truncate text-xs chrome-text-muted">{tab.url}</p>
+          <p className="mt-3 text-[13px] leading-relaxed chrome-text-secondary">
+            {lang === 'ru'
+              ? 'Этот сайт открывается напрямую в новой вкладке браузера (или в Chrome Custom Tab на Android), чтобы ничего не блокировалось. В десктопном приложении Vanta-Aether сайты открываются прямо внутри окна.'
+              : 'This site opens directly in your browser (or Chrome Custom Tab on Android) so nothing gets blocked by iframe policies. In the desktop Vanta-Aether app, all sites render inside the window.'}
+          </p>
+
+          <div className="mt-5 flex w-full flex-col gap-2 sm:flex-row">
             <button
               onClick={() => onOpenExternal(tab.url)}
-              className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-vanta-muted hover:text-white"
+              className="flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition"
+              style={{
+                backgroundColor: 'var(--link-color)',
+                color: settings.theme === 'emerald' ? '#fff' : '#0b0c10',
+              }}
             >
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink className="h-4 w-4" />
               {copy.openExternal}
             </button>
+            <button
+              onClick={() => onOpenReader(tab.url)}
+              className="chrome-input chrome-hover flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition"
+            >
+              <BookOpen className="h-4 w-4" />
+              {copy.openReader}
+            </button>
           </div>
+
+          <button
+            onClick={() => setTryIframe(true)}
+            className="mt-4 text-xs chrome-text-muted underline-offset-2 hover:underline"
+          >
+            {lang === 'ru' ? 'Попробовать встроить здесь (iframe)' : 'Try embedding inline (iframe)'}
+          </button>
         </div>
-        <iframe
-          key={`${tab.url}-${reloadNonce}`}
-          src={tab.url}
-          title={tab.title}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          className="h-full w-full flex-1 bg-white"
-        />
       </div>
     );
   };
 
   return (
-    <section className="vanta-glass-subtle relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
+    <section
+      className={`chrome-canvas relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
+        isSplitPane ? 'border-l' : ''
+      }`}
+      style={isSplitPane ? { borderColor: 'var(--border-subtle)' } : undefined}
+    >
       {isSplitPane && onCloseSplit && (
-        <div className="flex items-center justify-between border-b border-white/[0.07] bg-black/40 px-3 py-1.5">
-          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-aether-accent">
-            Split · {tab.title}
+        <div
+          className="chrome-bar flex items-center justify-between border-b px-3 py-1"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <span className="truncate text-[11px] font-medium chrome-text-secondary">
+            {tab.title}
           </span>
           <button
             onClick={onCloseSplit}
-            className="flex h-5 w-5 items-center justify-center rounded-md text-vanta-muted hover:bg-white/10 hover:text-white"
+            className="chrome-hover flex h-5 w-5 items-center justify-center rounded chrome-text-muted"
             aria-label="Close split view"
           >
             <X className="h-3 w-3" />

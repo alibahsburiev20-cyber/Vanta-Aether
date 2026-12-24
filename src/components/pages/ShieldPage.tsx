@@ -1,4 +1,4 @@
-import { Flame, Shield, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { Shield, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { ORBITS } from '../../core/blocklist';
 import type { ShieldSettings, TrackerCategory, VantaSettings, VaultSnapshot } from '../../core/types';
 import { formatRelativeTime } from '../../core/utils';
@@ -11,12 +11,12 @@ interface ShieldPageProps {
   onVaporizeGhost: () => void;
 }
 
-const CATEGORY_META: Record<TrackerCategory, { label: { ru: string; en: string }; color: string }> = {
-  analytics: { label: { ru: 'Аналитика', en: 'Analytics' }, color: '#6ce5ff' },
-  ads: { label: { ru: 'Реклама', en: 'Ads' }, color: '#fb7185' },
-  fingerprint: { label: { ru: 'Фингерпринтинг', en: 'Fingerprinting' }, color: '#c084fc' },
-  telemetry: { label: { ru: 'Телеметрия', en: 'Telemetry' }, color: '#fbbf24' },
-  social: { label: { ru: 'Соц. трекеры', en: 'Social Trackers' }, color: '#fb923c' },
+const CATEGORY_META: Record<TrackerCategory, { label: { ru: string; en: string } }> = {
+  analytics: { label: { ru: 'Аналитика', en: 'Analytics' } },
+  ads: { label: { ru: 'Реклама', en: 'Ads' } },
+  fingerprint: { label: { ru: 'Фингерпринтинг', en: 'Fingerprinting' } },
+  telemetry: { label: { ru: 'Телеметрия', en: 'Telemetry' } },
+  social: { label: { ru: 'Соц. трекеры', en: 'Social Trackers' } },
 };
 
 export function ShieldPage({
@@ -40,91 +40,71 @@ export function ShieldPage({
   const maxCat = Math.max(1, ...Object.values(shieldStats.byCategory));
 
   return (
-    <div className="vanta-grid-bg h-full w-full overflow-y-auto px-5 py-6">
-      <div className="mx-auto max-w-5xl space-y-5">
-        {/* Hero Telemetry Banner */}
-        <div className="vanta-glass flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
-          <div className="flex items-center gap-4">
-            <div
-              className={`flex h-14 w-14 items-center justify-center rounded-2xl border ${
-                shield.enabled
-                  ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300 shadow-[0_0_28px_-6px_rgba(52,211,153,0.4)]'
-                  : 'border-white/10 bg-white/5 text-vanta-muted'
-              }`}
-            >
-              {shield.enabled ? <ShieldCheck className="h-7 w-7" /> : <ShieldAlert className="h-7 w-7" />}
-            </div>
+    <div className="chrome-canvas h-full w-full overflow-y-auto px-4 py-6 sm:px-8">
+      <div className="mx-auto max-w-4xl space-y-5">
+        <div className="chrome-surface flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
+          <div className="flex items-center gap-3.5">
+            {shield.enabled ? (
+              <ShieldCheck className="h-8 w-8 text-emerald-500" />
+            ) : (
+              <ShieldAlert className="h-8 w-8 chrome-text-muted" />
+            )}
             <div>
-              <h1 className="text-xl font-semibold text-white">{copy.shield}</h1>
-              <p className="mt-0.5 text-xs text-vanta-muted">
+              <h1 className="text-lg font-semibold chrome-text">{copy.shield}</h1>
+              <p className="text-xs chrome-text-secondary">
                 {shield.enabled
                   ? lang === 'ru'
-                    ? 'Активный перехват трекеров, рекламы и utm/fbclid меток на уровне сети Chromium.'
-                    : 'Active network-level blocking of trackers, ads, fingerprinting, and tracking query params.'
+                    ? 'Блокировка рекламы, трекеров и очистка utm/fbclid меток включена.'
+                    : 'Ad, tracker, and tracking query param blocking is enabled.'
                   : lang === 'ru'
-                    ? 'Щит временно выключен.'
-                    : 'Shield is currently paused.'}
+                    ? 'Защита временно отключена.'
+                    : 'Protection is paused.'}
               </p>
             </div>
           </div>
 
           <button
             onClick={() => toggleShieldKey('enabled')}
-            className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
+            className={`rounded-lg px-4 py-2 text-xs font-medium transition ${
               shield.enabled
-                ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40 hover:bg-emerald-500/30'
-                : 'bg-white/10 text-white hover:bg-white/15'
+                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                : 'chrome-input chrome-hover'
             }`}
           >
             {shield.enabled
-              ? lang === 'ru' ? 'ЩИТ АКТИВЕН' : 'SHIELD ON'
-              : lang === 'ru' ? 'ВКЛЮЧИТЬ ЩИТ' : 'ENABLE SHIELD'}
+              ? lang === 'ru' ? 'Включено' : 'Enabled'
+              : lang === 'ru' ? 'Включить' : 'Enable'}
           </button>
         </div>
 
-        {/* Stat tiles */}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="vanta-card rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-vanta-faint">
-              {lang === 'ru' ? 'Заблокировано запросов' : 'Requests Blocked'}
-            </div>
-            <div className="mt-1.5 font-mono text-3xl font-semibold text-white tabular-nums">
-              {shieldStats.totalBlocked}
-            </div>
+        {/* Summary numbers */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="chrome-surface rounded-xl p-4">
+            <div className="text-xs chrome-text-muted">{lang === 'ru' ? 'Заблокировано' : 'Blocked'}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums chrome-text">{shieldStats.totalBlocked}</div>
           </div>
-          <div className="vanta-card rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-vanta-faint">
-              {lang === 'ru' ? 'Удалено трекинг-меток' : 'Tracking Params Stripped'}
-            </div>
-            <div className="mt-1.5 font-mono text-3xl font-semibold text-aether-accent tabular-nums">
-              {shieldStats.totalStripped}
-            </div>
+          <div className="chrome-surface rounded-xl p-4">
+            <div className="text-xs chrome-text-muted">{lang === 'ru' ? 'Меток снято' : 'Params stripped'}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums chrome-text">{shieldStats.totalStripped}</div>
           </div>
-          <div className="vanta-card rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-vanta-faint">
-              {lang === 'ru' ? 'Записей в локальной истории' : 'Local History Entries'}
-            </div>
-            <div className="mt-1.5 font-mono text-3xl font-semibold text-slate-200 tabular-nums">
-              {history.length}
-            </div>
+          <div className="chrome-surface rounded-xl p-4">
+            <div className="text-xs chrome-text-muted">{lang === 'ru' ? 'История' : 'History'}</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums chrome-text">{history.length}</div>
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-          {/* Module toggles */}
-          <div className="vanta-glass-subtle rounded-2xl p-4">
-            <h2 className="mb-3 font-mono text-[11px] uppercase tracking-widest text-vanta-faint">
-              {lang === 'ru' ? 'Модули защиты' : 'Protection Modules'}
-            </h2>
-            <div className="space-y-2">
+        <div className="grid gap-4 md:grid-cols-[1.25fr_1fr]">
+          <div className="chrome-surface rounded-xl p-4">
+            <h2 className="mb-3 text-xs font-medium chrome-text">{lang === 'ru' ? 'Параметры защиты' : 'Protection rules'}</h2>
+            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {(
                 [
-                  { key: 'blockAds', title: lang === 'ru' ? 'Блокировщик рекламы' : 'Ad Network Blocker', desc: 'DoubleClick, Yandex Ads, Criteo, Taboola…' },
-                  { key: 'blockAnalytics', title: lang === 'ru' ? 'Аналитические счётчики' : 'Analytics Trackers', desc: 'Google Analytics, Metrika, Hotjar, Mixpanel…' },
-                  { key: 'blockFingerprinting', title: lang === 'ru' ? 'Защита от фингерпринтинга' : 'Anti-Fingerprinting', desc: 'FingerprintJS, Tapad, BlueKai, Krxd…' },
-                  { key: 'blockTelemetry', title: lang === 'ru' ? 'Фоновая телеметрия' : 'Telemetry Beacons', desc: 'Sentry, Datadog, LogRocket, OS telemetry…' },
-                  { key: 'blockSocialTrackers', title: lang === 'ru' ? 'Пиксели соцсетей' : 'Social Pixels', desc: 'Meta Pixel, VK Retargeting, LinkedIn, X…' },
-                  { key: 'stripTrackingParams', title: lang === 'ru' ? 'Очистка URL-параметров' : 'Strip Tracking URLs', desc: 'utm_*, fbclid, gclid, yclid, mc_eid…' },
+                  { key: 'blockAds', title: lang === 'ru' ? 'Рекламные сети' : 'Ad networks', desc: 'DoubleClick, Yandex Ads, Criteo' },
+                  { key: 'blockAnalytics', title: lang === 'ru' ? 'Счётчики аналитики' : 'Analytics trackers', desc: 'Google Analytics, Metrika, Hotjar' },
+                  { key: 'blockFingerprinting', title: lang === 'ru' ? 'Защита от фингерпринтинга' : 'Fingerprinting', desc: 'FingerprintJS, Tapad, BlueKai' },
+                  { key: 'blockTelemetry', title: lang === 'ru' ? 'Телеметрия' : 'Telemetry', desc: 'Sentry, Datadog, LogRocket' },
+                  { key: 'blockSocialTrackers', title: lang === 'ru' ? 'Пиксели соцсетей' : 'Social pixels', desc: 'Meta Pixel, VK Retargeting, LinkedIn' },
+                  { key: 'stripTrackingParams', title: lang === 'ru' ? 'Чистка ссылок' : 'Clean URLs', desc: 'utm_*, fbclid, gclid, yclid' },
                 ] as const
               ).map((item) => {
                 const active = shield[item.key];
@@ -132,16 +112,15 @@ export function ShieldPage({
                   <button
                     key={item.key}
                     onClick={() => toggleShieldKey(item.key)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/25 px-3.5 py-2.5 text-left transition hover:border-white/15"
+                    className="flex w-full items-center justify-between gap-3 py-2.5 text-left"
                   >
                     <div>
-                      <div className="text-[13px] font-medium text-white">{item.title}</div>
-                      <div className="font-mono text-[10px] text-vanta-faint">{item.desc}</div>
+                      <div className="text-[13px] font-medium chrome-text">{item.title}</div>
+                      <div className="text-[11px] chrome-text-muted">{item.desc}</div>
                     </div>
                     <span
-                      className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
-                        active ? 'bg-aether-accent/80' : 'bg-white/15'
-                      }`}
+                      className="h-5 w-9 shrink-0 rounded-full p-0.5 transition"
+                      style={{ backgroundColor: active ? 'var(--link-color)' : 'var(--border-strong)' }}
                     >
                       <span
                         className={`block h-4 w-4 rounded-full bg-white transition-transform ${
@@ -155,28 +134,24 @@ export function ShieldPage({
             </div>
           </div>
 
-          {/* Breakdown + Quick Privacy Actions */}
           <div className="flex flex-col gap-4">
-            <div className="vanta-glass-subtle rounded-2xl p-4">
-              <h2 className="mb-3 font-mono text-[11px] uppercase tracking-widest text-vanta-faint">
-                {lang === 'ru' ? 'Категории перехвата' : 'Blocked by Category'}
-              </h2>
+            <div className="chrome-surface rounded-xl p-4">
+              <h2 className="mb-3 text-xs font-medium chrome-text">{lang === 'ru' ? 'По категориям' : 'By category'}</h2>
               <div className="space-y-2.5">
                 {(Object.keys(CATEGORY_META) as TrackerCategory[]).map((cat) => {
                   const val = shieldStats.byCategory[cat] || 0;
-                  const meta = CATEGORY_META[cat];
                   return (
                     <div key={cat}>
                       <div className="flex justify-between text-xs">
-                        <span className="text-vanta-muted">{meta.label[lang]}</span>
-                        <span className="font-mono text-white">{val}</span>
+                        <span className="chrome-text-secondary">{CATEGORY_META[cat].label[lang]}</span>
+                        <span className="tabular-nums chrome-text">{val}</span>
                       </div>
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--border-subtle)' }}>
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full rounded-full"
                           style={{
                             width: `${Math.max(val > 0 ? 6 : 0, (val / maxCat) * 100)}%`,
-                            backgroundColor: meta.color,
+                            backgroundColor: 'var(--link-color)',
                           }}
                         />
                       </div>
@@ -186,20 +161,17 @@ export function ShieldPage({
               </div>
             </div>
 
-            <div className="vanta-glass-subtle rounded-2xl p-4 space-y-2.5">
-              <h2 className="font-mono text-[11px] uppercase tracking-widest text-vanta-faint">
-                {lang === 'ru' ? 'Экстренные действия' : 'Vault Controls'}
-              </h2>
+            <div className="chrome-surface space-y-2 rounded-xl p-4">
               <button
                 onClick={onVaporizeGhost}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-purple-400/35 bg-purple-500/15 py-2.5 text-xs font-medium text-purple-100 transition hover:bg-purple-500/25"
+                className="chrome-input chrome-hover flex w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium"
               >
-                <Flame className="h-4 w-4 text-purple-300" />
+                <Trash2 className="h-3.5 w-3.5" />
                 {copy.vaporizeGhost}
               </button>
               <button
                 onClick={onClearHistory}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-medium text-vanta-muted transition hover:border-rose-400/35 hover:text-rose-200"
+                className="chrome-input chrome-hover flex w-full items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium chrome-text-secondary"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {copy.clearHistory}
@@ -208,43 +180,30 @@ export function ShieldPage({
           </div>
         </div>
 
-        {/* Recent Shield Events Radar Log */}
-        <div className="vanta-glass-subtle rounded-2xl p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-vanta-faint">
-              <Shield className="h-3.5 w-3.5 text-emerald-400" />
-              {lang === 'ru' ? 'Радар последних событий' : 'Recent Radar Events'}
-            </h2>
-            <span className="font-mono text-[10px] text-vanta-faint">{recentEvents.length}</span>
-          </div>
+        {/* Events log */}
+        <div className="chrome-surface rounded-xl p-4">
+          <h2 className="mb-3 flex items-center gap-2 text-xs font-medium chrome-text">
+            <Shield className="h-3.5 w-3.5 text-emerald-500" />
+            {lang === 'ru' ? 'Последние срабатывания' : 'Recent events'}
+          </h2>
           {recentEvents.length === 0 ? (
-            <div className="py-6 text-center text-xs text-vanta-muted">
-              {lang === 'ru' ? 'Пока чисто — ни одного перехвата.' : 'Clean slate — zero events logged yet.'}
+            <div className="py-5 text-center text-xs chrome-text-muted">
+              {lang === 'ru' ? 'Событий пока нет.' : 'No events yet.'}
             </div>
           ) : (
-            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+            <div className="max-h-60 divide-y overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
               {recentEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.05] bg-black/30 px-3 py-2 text-xs"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: CATEGORY_META[ev.category]?.color || '#6ce5ff' }}
-                    />
-                    <span className="truncate font-mono text-white">{ev.domain}</span>
-                    <span className="rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9px] uppercase text-vanta-faint">
-                      {ev.action}
+                <div key={ev.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium chrome-text">{ev.domain}</span>
+                    <span className="rounded px-1.5 py-0.5 text-[10px] chrome-text-muted" style={{ backgroundColor: 'var(--bg-hover)' }}>
+                      {ev.action === 'blocked' ? (lang === 'ru' ? 'блок' : 'blocked') : (lang === 'ru' ? 'очищено' : 'stripped')}
                     </span>
-                    <span
-                      className="hidden rounded-md px-1.5 py-0.5 font-mono text-[9px] uppercase sm:inline"
-                      style={{ color: ORBITS[ev.orbit].color, backgroundColor: `${ORBITS[ev.orbit].color}18` }}
-                    >
-                      {ev.orbit}
+                    <span className="hidden text-[10px] chrome-text-muted sm:inline">
+                      {ORBITS[ev.orbit].name}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono text-[10px] text-vanta-faint">
+                  <span className="shrink-0 text-[11px] chrome-text-muted">
                     {formatRelativeTime(ev.timestamp, lang)}
                   </span>
                 </div>

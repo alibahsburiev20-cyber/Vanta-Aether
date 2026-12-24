@@ -1,4 +1,4 @@
-import { Check, Cpu, Download, Globe, Palette, Settings, Sparkles } from 'lucide-react';
+import { Check, Globe, Monitor, Smartphone, SunMoon } from 'lucide-react';
 import type { AuroraTheme, Language, VantaSettings } from '../../core/types';
 import { t } from '../../i18n';
 
@@ -8,11 +8,11 @@ interface SettingsPageProps {
   onSave: (next: VantaSettings) => void;
 }
 
-const THEMES: Array<{ id: AuroraTheme; name: string; primary: string; secondary: string }> = [
-  { id: 'glacier', name: 'Glacier', primary: '#6ce5ff', secondary: '#a6b8ff' },
-  { id: 'nebula', name: 'Nebula', primary: '#b894ff', secondary: '#70ceff' },
-  { id: 'solar', name: 'Solar', primary: '#f5c16c', secondary: '#fb923c' },
-  { id: 'emerald', name: 'Emerald', primary: '#4adea4', secondary: '#6ce5ff' },
+const THEMES: Array<{ id: AuroraTheme; name: { ru: string; en: string }; bg: string; bar: string; accent: string }> = [
+  { id: 'glacier', name: { ru: 'Тёмная', en: 'Dark' }, bg: '#1c1c20', bar: '#161619', accent: '#8ab4f8' },
+  { id: 'nebula', name: { ru: 'Чёрная', en: 'Black' }, bg: '#0f0f12', bar: '#0a0a0c', accent: '#a5b4fc' },
+  { id: 'solar', name: { ru: 'Графит', en: 'Warm' }, bg: '#201f1d', bar: '#191817', accent: '#e5b869' },
+  { id: 'emerald', name: { ru: 'Светлая', en: 'Light' }, bg: '#ffffff', bar: '#ebedf0', accent: '#1a56db' },
 ];
 
 export function SettingsPage({ settings, isElectron, onSave }: SettingsPageProps) {
@@ -24,61 +24,58 @@ export function SettingsPage({ settings, isElectron, onSave }: SettingsPageProps
   };
 
   return (
-    <div className="vanta-grid-bg h-full w-full overflow-y-auto px-5 py-6">
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.05]">
-            <Settings className="h-5 w-5 text-aether-accent" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold text-white">{copy.settings}</h1>
-            <p className="text-xs text-vanta-muted">Vanta-Aether v0.1.0 · {isElectron ? copy.desktopBadge : copy.previewBadge}</p>
-          </div>
+    <div className="chrome-canvas h-full w-full overflow-y-auto px-4 py-6 sm:px-8">
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div>
+          <h1 className="text-xl font-semibold chrome-text">{copy.settings}</h1>
+          <p className="mt-0.5 text-xs chrome-text-muted">
+            Vanta-Aether v0.1.0 · {isElectron ? copy.desktopBadge : copy.previewBadge}
+          </p>
         </div>
 
-        {/* Aurora Theme Selector */}
-        <div className="vanta-glass-subtle rounded-2xl p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-            <Palette className="h-4 w-4 text-aether-accent" />
+        {/* Appearance theme picker */}
+        <section className="chrome-surface rounded-xl p-5">
+          <div className="mb-3 flex items-center gap-2 text-sm font-medium chrome-text">
+            <SunMoon className="h-4 w-4 chrome-text-muted" />
             {copy.auroraTheme}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {THEMES.map((theme) => {
               const active = settings.theme === theme.id;
               return (
                 <button
                   key={theme.id}
                   onClick={() => update({ theme: theme.id })}
-                  className={`relative rounded-2xl border p-3.5 text-left transition ${
-                    active
-                      ? 'border-white/30 bg-white/[0.08]'
-                      : 'border-white/[0.07] bg-black/30 hover:border-white/20'
-                  }`}
+                  className="rounded-xl border p-2.5 text-left transition"
+                  style={{
+                    borderColor: active ? 'var(--link-color)' : 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-canvas)',
+                  }}
                 >
-                  <div className="flex items-center justify-between">
-                    <div
-                      className="h-7 w-7 rounded-full"
-                      style={{
-                        background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})`,
-                        boxShadow: `0 0 18px ${theme.primary}55`,
-                      }}
-                    />
-                    {active && <Check className="h-4 w-4 text-white" />}
+                  <div
+                    className="mb-2 flex h-12 flex-col overflow-hidden rounded-lg border"
+                    style={{ backgroundColor: theme.bg, borderColor: 'rgba(128,128,140,0.22)' }}
+                  >
+                    <div className="h-3 w-full" style={{ backgroundColor: theme.bar }} />
+                    <div className="flex flex-1 items-center px-2">
+                      <span className="h-1.5 w-8 rounded-full" style={{ backgroundColor: theme.accent }} />
+                    </div>
                   </div>
-                  <div className="mt-2.5 text-xs font-medium text-white">{theme.name}</div>
-                  <div className="font-mono text-[10px] text-vanta-faint">{theme.primary}</div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium chrome-text">{theme.name[lang]}</span>
+                    {active && <Check className="h-3.5 w-3.5" style={{ color: 'var(--link-color)' }} />}
+                  </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
-        {/* Preferences grid */}
+        {/* Language & SEO Filter */}
         <div className="grid gap-4 sm:grid-cols-2">
-          {/* Language */}
-          <div className="vanta-glass-subtle rounded-2xl p-5">
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-              <Globe className="h-4 w-4 text-aether-accent" />
+          <section className="chrome-surface rounded-xl p-5">
+            <div className="mb-3 flex items-center gap-2 text-sm font-medium chrome-text">
+              <Globe className="h-4 w-4 chrome-text-muted" />
               {copy.language}
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -86,106 +83,67 @@ export function SettingsPage({ settings, isElectron, onSave }: SettingsPageProps
                 <button
                   key={code}
                   onClick={() => update({ language: code })}
-                  className={`rounded-xl py-2.5 text-xs font-medium transition ${
-                    settings.language === code
-                      ? 'bg-aether-accent/20 text-white ring-1 ring-aether-accent/45'
-                      : 'bg-white/[0.04] text-vanta-muted hover:text-white'
-                  }`}
+                  className="rounded-lg border py-2 text-xs font-medium transition"
+                  style={{
+                    borderColor: settings.language === code ? 'var(--link-color)' : 'var(--border-subtle)',
+                    backgroundColor: settings.language === code ? 'var(--bg-hover)' : 'transparent',
+                    color: 'var(--text-primary)',
+                  }}
                 >
                   {code === 'ru' ? 'Русский' : 'English'}
                 </button>
               ))}
             </div>
-          </div>
+          </section>
 
-          {/* Anti-SEO sensitivity */}
-          <div className="vanta-glass-subtle rounded-2xl p-5">
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-              <Sparkles className="h-4 w-4 text-aether-accent" />
-              {copy.antiSeoLevel}
-            </div>
+          <section className="chrome-surface rounded-xl p-5">
+            <div className="mb-3 text-sm font-medium chrome-text">{copy.antiSeoLevel}</div>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'balanced', label: lang === 'ru' ? 'Баланс' : 'Balanced' },
+                  { id: 'balanced', label: lang === 'ru' ? 'Баланс' : 'Normal' },
                   { id: 'strict', label: lang === 'ru' ? 'Строго' : 'Strict' },
-                  { id: 'maximum', label: lang === 'ru' ? 'Макс.' : 'Maximum' },
+                  { id: 'maximum', label: lang === 'ru' ? 'Макс.' : 'Max' },
                 ] as const
               ).map((lvl) => (
                 <button
                   key={lvl.id}
                   onClick={() => update({ antiSeoLevel: lvl.id })}
-                  className={`rounded-xl py-2.5 text-xs font-medium transition ${
-                    settings.antiSeoLevel === lvl.id
-                      ? 'bg-aether-accent/20 text-white ring-1 ring-aether-accent/45'
-                      : 'bg-white/[0.04] text-vanta-muted hover:text-white'
-                  }`}
+                  className="rounded-lg border py-2 text-xs font-medium transition"
+                  style={{
+                    borderColor: settings.antiSeoLevel === lvl.id ? 'var(--link-color)' : 'var(--border-subtle)',
+                    backgroundColor: settings.antiSeoLevel === lvl.id ? 'var(--bg-hover)' : 'transparent',
+                    color: 'var(--text-primary)',
+                  }}
                 >
                   {lvl.label}
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         </div>
 
-        {/* Visual particles toggle */}
-        <div className="vanta-glass-subtle flex items-center justify-between gap-4 rounded-2xl p-5">
-          <div>
-            <div className="text-sm font-semibold text-white">{copy.particles}</div>
-            <div className="mt-0.5 text-xs text-vanta-muted">
-              {lang === 'ru'
-                ? 'Мягкое созвездие эфирных частиц на экране новой вкладки.'
-                : 'Subtle floating constellation dust on the Aether Canvas new tab.'}
-            </div>
-          </div>
-          <button
-            onClick={() => update({ ambientParticles: !settings.ambientParticles })}
-            className={`h-6 w-11 shrink-0 rounded-full p-0.5 transition ${
-              settings.ambientParticles ? 'bg-aether-accent/85' : 'bg-white/15'
-            }`}
-          >
-            <span
-              className={`block h-5 w-5 rounded-full bg-white transition-transform ${
-                settings.ambientParticles ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
-        </div>
-
-        {/* GitHub Actions Build Card */}
-        <div className="vanta-glass rounded-2xl p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-aether-accent/15 text-aether-accent">
-              <Download className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold text-white">{copy.buildTitle}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-vanta-muted">{copy.buildDesc}</p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  { os: 'Windows', ext: '.exe (NSIS + Portable)' },
-                  { os: 'macOS', ext: '.dmg (arm64 + x64)' },
-                  { os: 'Linux', ext: '.AppImage + .deb' },
-                  { os: 'Android', ext: '.apk (Capacitor)' },
-                ].map((target) => (
-                  <div
-                    key={target.os}
-                    className="rounded-xl border border-white/[0.07] bg-black/35 px-3 py-2.5"
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-white">
-                      <Cpu className="h-3.5 w-3.5 text-aether-accent" />
-                      {target.os}
-                    </div>
-                    <div className="mt-0.5 font-mono text-[10px] text-vanta-faint">{target.ext}</div>
-                  </div>
-                ))}
+        {/* Downloads / GitHub Actions builds */}
+        <section className="chrome-surface rounded-xl p-5">
+          <h2 className="text-sm font-medium chrome-text">{copy.buildTitle}</h2>
+          <p className="mt-1 text-xs leading-relaxed chrome-text-secondary">{copy.buildDesc}</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { os: 'Windows', ext: '.exe (NSIS + Portable)', icon: Monitor },
+              { os: 'macOS', ext: '.dmg (arm64 + x64)', icon: Monitor },
+              { os: 'Linux', ext: '.AppImage + .deb', icon: Monitor },
+              { os: 'Android', ext: '.apk (Capacitor)', icon: Smartphone },
+            ].map(({ os, ext, icon: Icon }) => (
+              <div key={os} className="chrome-input rounded-lg px-3 py-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-medium chrome-text">
+                  <Icon className="h-3.5 w-3.5 chrome-text-muted" />
+                  {os}
+                </div>
+                <div className="mt-0.5 text-[11px] chrome-text-muted">{ext}</div>
               </div>
-              <div className="mt-3 rounded-xl border border-white/[0.06] bg-black/45 px-3 py-2 font-mono text-[11px] text-vanta-muted">
-                .github/workflows/build.yml · workflow_dispatch + push + tags (v*)
-              </div>
-            </div>
+            ))}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

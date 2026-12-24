@@ -4,14 +4,11 @@ import {
   ArrowRight,
   Bookmark,
   Columns2,
-  Command,
-  Globe,
   Lock,
   Minus,
   RotateCw,
   Search,
   Shield,
-  Sparkles,
   Square,
   X,
 } from 'lucide-react';
@@ -77,8 +74,10 @@ export function TitlebarOmnibox({
           setDraft(params.get('q') || '');
           return;
         }
+        setDraft(tab.url === 'aether://newtab' ? '' : tab.url);
+        return;
       }
-      setDraft(tab.url === 'aether://newtab' ? '' : tab.url);
+      setDraft(tab.url);
     }
   }, [tab.url, focused]);
 
@@ -108,68 +107,46 @@ export function TitlebarOmnibox({
   const isMac = isElectron && window.vantaAPI?.platform === 'darwin';
 
   return (
-    <header className="electron-drag relative z-30 flex h-14 shrink-0 items-center gap-1.5 px-2.5 pt-[max(env(safe-area-inset-top),4px)] sm:gap-2.5 sm:px-3">
+    <header className="electron-drag chrome-bar relative z-30 flex h-12 shrink-0 items-center gap-2 border-b px-2.5 pt-[env(safe-area-inset-top)] sm:px-3">
       {isMac && <div className="w-16 shrink-0" />}
 
-      {/* Navigation capsule */}
-      <div className="electron-no-drag vanta-glass-subtle flex items-center gap-0.5 rounded-full p-0.5 sm:p-1">
+      {/* Standard Back / Forward / Reload */}
+      <div className="electron-no-drag flex items-center gap-0.5">
         <button
           onClick={onBack}
           disabled={!tab.canGoBack}
           title={lang === 'ru' ? 'Назад' : 'Back'}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white disabled:opacity-30"
+          className="chrome-hover flex h-8 w-8 items-center justify-center rounded-md chrome-text-secondary disabled:opacity-30"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
         <button
           onClick={onForward}
           disabled={!tab.canGoForward}
           title={lang === 'ru' ? 'Вперёд' : 'Forward'}
-          className="hidden h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white disabled:opacity-30 sm:flex"
+          className="chrome-hover hidden h-8 w-8 items-center justify-center rounded-md chrome-text-secondary disabled:opacity-30 sm:flex"
         >
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-4 w-4" />
         </button>
         <button
           onClick={onReload}
           title={lang === 'ru' ? 'Обновить' : 'Reload'}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white"
+          className="chrome-hover flex h-8 w-8 items-center justify-center rounded-md chrome-text-secondary"
         >
-          <RotateCw className={`h-3.5 w-3.5 ${tab.isLoading ? 'animate-spin text-aether-accent' : ''}`} />
+          <RotateCw className={`h-3.5 w-3.5 ${tab.isLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
-      {/* Dynamic Floating Omnibox */}
-      <div className="electron-no-drag relative mx-auto flex min-w-0 w-full max-w-3xl flex-1 items-center">
-        <div
-          className={`flex h-9 w-full items-center gap-2 rounded-full px-2.5 transition-all duration-200 sm:px-3 ${
-            focused
-              ? 'vanta-glass shadow-glow'
-              : 'vanta-glass-subtle hover:border-white/15'
-          }`}
-        >
-          <span
-            className="hidden h-5 items-center gap-1.5 rounded-full px-2 text-[10px] font-medium uppercase tracking-wider sm:flex"
-            style={{
-              backgroundColor: `${orbit.color}18`,
-              color: orbit.color,
-              border: `1px solid ${orbit.color}38`,
-            }}
-          >
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: orbit.color }} />
-            {orbit.name}
-          </span>
-          <span
-            className="h-2 w-2 shrink-0 rounded-full sm:hidden"
-            style={{ backgroundColor: orbit.color }}
-          />
-
-          <span className="shrink-0 text-vanta-muted">
+      {/* Real Browser Omnibox (Chrome / Brave / Kagi style) */}
+      <div className="electron-no-drag relative mx-auto flex min-w-0 max-w-2xl flex-1 items-center">
+        <div className="chrome-input flex h-8 w-full items-center gap-2 rounded-full px-3 transition">
+          <span className="shrink-0 chrome-text-muted">
             {isInternal ? (
-              <Sparkles className="h-3.5 w-3.5 text-aether-accent" />
+              <Search className="h-3.5 w-3.5" />
             ) : isSecure ? (
-              <Lock className="h-3.5 w-3.5 text-emerald-400" />
+              <Lock className="h-3.5 w-3.5 text-emerald-500" />
             ) : (
-              <Globe className="h-3.5 w-3.5 text-vanta-muted" />
+              <Search className="h-3.5 w-3.5" />
             )}
           </span>
 
@@ -194,23 +171,33 @@ export function TitlebarOmnibox({
             }}
             placeholder={copy.omniboxPlaceholder}
             spellCheck={false}
-            className="w-full bg-transparent text-[13px] text-vanta-ink placeholder:text-vanta-faint focus:outline-none"
+            className="w-full bg-transparent text-[13px] chrome-text placeholder:opacity-50 focus:outline-none"
           />
 
           {tab.url !== 'aether://newtab' && (
             <button
               onClick={onToggleBookmark}
               title={isBookmarked ? copy.removeBookmark : copy.addBookmark}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full chrome-text-muted transition hover:opacity-100"
             >
-              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-aether-accent text-aether-accent' : ''}`} />
+              <Bookmark className={`h-3.5 w-3.5 ${isBookmarked ? 'fill-current text-[var(--link-color)]' : ''}`} />
             </button>
+          )}
+
+          {/* Profile indicator dot for Work / Incognito */}
+          {activeOrbit !== 'aether' && (
+            <span
+              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+              style={{ backgroundColor: `${orbit.color}22`, color: orbit.color }}
+            >
+              {orbit.name}
+            </span>
           )}
         </div>
 
-        {/* Suggestions Dropdown */}
+        {/* Clean autocomplete dropdown */}
         {focused && suggestions.length > 0 && (
-          <div className="vanta-glass animate-aether-in absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-2xl p-1.5">
+          <div className="chrome-surface animate-aether-in absolute left-0 right-0 top-10 z-50 overflow-hidden rounded-xl py-1 shadow-xl">
             {suggestions.map((suggestion) => (
               <button
                 key={suggestion}
@@ -218,72 +205,68 @@ export function TitlebarOmnibox({
                   e.preventDefault();
                   submit(suggestion);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] text-vanta-ink/90 transition hover:bg-white/[0.07] hover:text-white"
+                className="chrome-hover flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-[13px] chrome-text"
               >
-                <Search className="h-3.5 w-3.5 shrink-0 text-aether-accent/80" />
+                <Search className="h-3.5 w-3.5 shrink-0 chrome-text-muted" />
                 <span className="truncate">{suggestion}</span>
               </button>
             ))}
-            <div className="mt-1 flex items-center justify-between border-t border-white/[0.06] px-3 py-1.5 font-mono text-[10px] text-vanta-faint">
-              <span>!code · !deep · !fact · !clean</span>
-              <span>:graph · :shield · :settings</span>
-            </div>
           </div>
         )}
       </div>
 
-      {/* Right telemetry & action pills */}
-      <div className="electron-no-drag flex shrink-0 items-center gap-1.5">
+      {/* Right toolbar icons (Brave-style shield + Split View + Commands) */}
+      <div className="electron-no-drag flex shrink-0 items-center gap-1">
         <button
           onClick={onOpenShield}
-          title={copy.shield}
-          className={`vanta-glass-subtle hidden h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition hover:border-white/20 md:flex ${
-            shieldEnabled ? 'text-emerald-300' : 'text-vanta-muted'
+          title={`${copy.shield}: ${totalBlocked}`}
+          className={`chrome-hover hidden h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium md:flex ${
+            shieldEnabled ? 'text-emerald-500' : 'chrome-text-muted'
           }`}
         >
-          <Shield className="h-3.5 w-3.5" />
-          <span className="font-mono text-[11px] tabular-nums">{totalBlocked}</span>
+          <Shield className="h-4 w-4" />
+          <span className="tabular-nums">{totalBlocked}</span>
         </button>
 
         <button
           onClick={onToggleSplit}
           title={`${copy.splitView} (Ctrl+\\)`}
-          className={`vanta-glass-subtle hidden h-8 w-8 items-center justify-center rounded-full transition hover:border-white/20 md:flex ${
-            isSplitOpen ? 'border-aether-accent/40 text-aether-accent shadow-glow' : 'text-vanta-muted hover:text-white'
+          className={`chrome-hover hidden h-8 w-8 items-center justify-center rounded-md md:flex ${
+            isSplitOpen ? 'text-[var(--link-color)]' : 'chrome-text-secondary'
           }`}
         >
-          <Columns2 className="h-3.5 w-3.5" />
+          <Columns2 className="h-4 w-4" />
         </button>
 
         <button
           onClick={onOpenCommand}
           title={`${copy.commandPalette} (Ctrl+K)`}
-          className="vanta-glass-subtle flex h-8 items-center gap-1.5 rounded-full px-2 text-xs text-vanta-muted transition hover:border-white/20 hover:text-white sm:px-2.5"
+          className="chrome-hover flex h-8 items-center gap-1 rounded-md px-2 text-[11px] font-medium chrome-text-secondary"
         >
-          <Command className="h-3.5 w-3.5" />
-          <span className="hidden font-mono text-[10px] text-vanta-faint sm:inline">K</span>
+          <span className="hidden sm:inline">Ctrl+K</span>
+          <Search className="h-3.5 w-3.5 sm:hidden" />
         </button>
 
-        {/* Native frameless window controls (Windows / Linux Electron) */}
+        {/* Native Electron window controls */}
         {isElectron && !isMac && (
-          <div className="ml-1 flex items-center gap-0.5 rounded-full border border-white/[0.06] bg-white/[0.03] p-0.5">
+          <div className="ml-1 flex items-center gap-0.5 pl-1 border-l" style={{ borderColor: 'var(--border-subtle)' }}>
             <button
               onClick={() => window.vantaAPI?.windowAction('minimize')}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white"
+              className="chrome-hover flex h-7 w-7 items-center justify-center rounded chrome-text-secondary"
               aria-label="Minimize"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={() => window.vantaAPI?.windowAction('maximize')}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-white/10 hover:text-white"
+              className="chrome-hover flex h-7 w-7 items-center justify-center rounded chrome-text-secondary"
               aria-label={isMaximized ? 'Restore' : 'Maximize'}
             >
               <Square className="h-3 w-3" />
             </button>
             <button
               onClick={() => window.vantaAPI?.windowAction('close')}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-vanta-muted transition hover:bg-rose-500/80 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded chrome-text-secondary hover:bg-red-600 hover:text-white"
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" />
