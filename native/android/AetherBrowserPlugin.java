@@ -24,20 +24,27 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.io.BufferedReader;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URL;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
 
 /**
  * Embedded native Android WebView inside Vanta-Aether.
@@ -52,6 +59,14 @@ public class AetherBrowserPlugin extends Plugin {
     private String currentUrl = "";
     private boolean adBlockEnabled = true;
     private boolean isVisible = false;
+    private final ExecutorService httpPool = Executors.newFixedThreadPool(6);
+
+    private static final String DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    private static final int MAX_REDIRECTS = 5;
+    private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
+    private static final Pattern CHARSET_PATTERN =
+            Pattern.compile("charset=\\s*\"?([A-Za-z0-9._-]+)\"?", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> TRACKER_HOSTS = new HashSet<>(Arrays.asList(
             "google-analytics.com",
@@ -348,6 +363,152 @@ public class AetherBrowserPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void nativeFetch(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        JSObject customHeaders = call.getObject("headers", new JSObject());
+
+        if (rawUrl == null || rawUrl.isEmpty()) {
+            JSObject empty = new JSObject();
+            empty.put("status", 0);
+            empty.put("ok", false);
+            empty.put("body", "");
+            call.resolve(empty);
+            return;
+        }
+
+        // Copy headers on caller thread before jumping to pool
+        final java.util.HashMap<String, String> headerMap = new java.util.HashMap<>();
+        if (customHeaders != null) {
+            Iterator<String> keys = customHeaders.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                String v = customHeaders.optString(k, "");
+                if (k != null && !k.isEmpty() && v != null && !v.isEmpty()) {
+                    headerMap.put(k, v);
+                }
+            }
+        }
+
+        httpPool.execute(() -> {
+            JSObject result = performHttpGet(rawUrl, headerMap);
+            call.resolve(result);
+        });
+    }
+
+    private JSObject performHttpGet(String startUrl, java.util.Map<String, String> headers) {
+        JSObject result = new JSObject();
+        result.put("status", 0);
+        result.put("ok", false);
+        result.put("body", "");
+
+        String targetUrl = startUrl;
+        HttpURLConnection conn = null;
+
+        try {
+            for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                URI uri = new URI(targetUrl);
+                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
+                if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                    return result;
+                }
+
+                URL url = uri.toURL();
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setUseCaches(false);
+                conn.setRequestProperty("User-Agent", DESKTOP_UA);
+                conn.setRequestProperty("Accept", "application/json, text/html, application/xml, text/xml;q=0.9, */*;q=0.8");
+                conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+                conn.setRequestProperty("Accept-Encoding", "gzip, deflate");
+
+                if (headers != null) {
+                    for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                        conn.setRequestProperty(entry.getKey(), entry.getValue());
+                    }
+                }
+
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307
+                        || code == 308) {
+                    String location = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    conn = null;
+                    if (location == null || location.isEmpty()) {
+                        result.put("status", code);
+                        return result;
+                    }
+                    targetUrl = uri.resolve(location).toString();
+                    continue;
+                }
+
+                result.put("status", code);
+                result.put("ok", code >= 200 && code < 300);
+
+                InputStream rawStream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                if (rawStream != null) {
+                    String encoding = conn.getContentEncoding();
+                    InputStream decoded = rawStream;
+                    if (encoding != null) {
+                        String encLower = encoding.toLowerCase(Locale.US);
+                        if (encLower.contains("gzip")) {
+                            decoded = new GZIPInputStream(new BufferedInputStream(rawStream));
+                        } else if (encLower.contains("deflate")) {
+                            decoded = new InflaterInputStream(new BufferedInputStream(rawStream));
+                        }
+                    }
+
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    int total = 0;
+                    int n;
+                    while ((n = decoded.read(chunk)) != -1) {
+                        int allow = Math.min(n, MAX_BODY_BYTES - total);
+                        if (allow > 0) {
+                            buffer.write(chunk, 0, allow);
+                            total += allow;
+                        }
+                        if (total >= MAX_BODY_BYTES) break;
+                    }
+                    decoded.close();
+
+                    Charset charset = resolveCharset(conn.getContentType());
+                    result.put("body", new String(buffer.toByteArray(), charset));
+                }
+                return result;
+            }
+        } catch (Exception ignored) {
+            // Return safe empty result so JS can continue with other providers
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return result;
+    }
+
+    private Charset resolveCharset(String contentType) {
+        if (contentType != null) {
+            Matcher matcher = CHARSET_PATTERN.matcher(contentType);
+            if (matcher.find()) {
+                try {
+                    return Charset.forName(matcher.group(1));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return StandardCharsets.UTF_8;
+    }
+
+    @PluginMethod
     public void clearData(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (webView != null) {
@@ -366,6 +527,7 @@ public class AetherBrowserPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        httpPool.shutdownNow();
         if (webView != null) {
             ViewGroup parent = (ViewGroup) webView.getParent();
             if (parent != null) parent.removeView(webView);

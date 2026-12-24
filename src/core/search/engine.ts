@@ -29,15 +29,25 @@ const DESKTOP_UA =
 async function fetchText(
   url: string,
   headers: Record<string, string> = {},
-  timeoutMs = 6000,
+  timeoutMs = 7000,
 ): Promise<{ ok: boolean; text: string }> {
   // 1. Android APK native HttpURLConnection (zero CORS restrictions!)
   if (nativeHttpFetcher) {
-    const res = await nativeHttpFetcher(url, {
-      'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
-      ...headers,
-    });
-    return { ok: res.ok, text: res.body || '' };
+    try {
+      const res = await nativeHttpFetcher(url, {
+        'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+        ...headers,
+      });
+      if (res && res.ok && res.body) {
+        return { ok: true, text: res.body };
+      }
+      // Only fall back to WebView fetch if native returned status 0 (network/bridge error)
+      if (res && res.status > 0) {
+        return { ok: false, text: res.body || '' };
+      }
+    } catch {
+      // Fall through to standard fetch for CORS-enabled APIs (Wikipedia, Openverse, Dailymotion, etc.)
+    }
   }
 
   // 2. Standard fetch (Node.js in Electron main / Vite middleware, or CORS-enabled browser APIs)
@@ -124,25 +134,102 @@ async function queryDuckDuckGoLite(query: string, lang: 'ru' | 'en'): Promise<Ra
   return out;
 }
 
-function parseDuckDuckGoHtml(html: string): RawCandidate[] {
+export function parseDuckDuckGoHtml(html: string): RawCandidate[] {
   const out: RawCandidate[] = [];
-  const re =
-    /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div)>)/gi;
+  if (!html) return out;
 
+  // Split by result containers so a missing snippet NEVER swallows the next result
+  const blocks = html.split(/<div[^>]*class="[^"]*\bresult\s+results_links\b[^"]*"[^>]*>/i).slice(1);
+  if (blocks.length > 0) {
+    for (const block of blocks) {
+      if (out.length >= 20) break;
+      const linkMatch = block.match(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!linkMatch) continue;
+      const href = unwrapDdgRedirect(decodeEntities(linkMatch[1]));
+      if (!href.startsWith('http') || href.includes('duckduckgo.com/y.js')) continue;
+      const title = stripHtml(linkMatch[2]);
+      if (!title) continue;
+      const snippetMatch = block.match(/class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/(?:a|div|span)>/i);
+      out.push({
+        title,
+        url: href,
+        snippet: snippetMatch ? stripHtml(snippetMatch[1]) : '',
+        provider: 'Web',
+        origin: 'live',
+        cluster: 'web',
+      });
+    }
+    if (out.length > 0) return out;
+  }
+
+  // Fallback anchor extraction when markup differs slightly
+  const re = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null && out.length < 20) {
     const href = unwrapDdgRedirect(decodeEntities(m[1]));
-    if (!href.startsWith('http')) continue;
+    if (!href.startsWith('http') || href.includes('duckduckgo.com/y.js')) continue;
     const title = stripHtml(m[2]);
     if (!title) continue;
     out.push({
       title,
       url: href,
-      snippet: stripHtml(m[3] || ''),
+      snippet: '',
       provider: 'Web',
       origin: 'live',
       cluster: 'web',
     });
+  }
+  return out;
+}
+
+async function queryDuckDuckGoInstant(query: string, lang: 'ru' | 'en'): Promise<RawCandidate[]> {
+  const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=0&kl=${lang === 'ru' ? 'ru-ru' : 'wt-wt'}`;
+  const data = await fetchJson<{
+    Heading?: string;
+    AbstractText?: string;
+    AbstractURL?: string;
+    RelatedTopics?: Array<{
+      Text?: string;
+      FirstURL?: string;
+      Topics?: Array<{ Text?: string; FirstURL?: string }>;
+    }>;
+  }>(url);
+  if (!data) return [];
+
+  const out: RawCandidate[] = [];
+  if (data.AbstractURL && data.Heading) {
+    out.push({
+      title: data.Heading,
+      url: data.AbstractURL,
+      snippet: data.AbstractText || '',
+      provider: 'DuckDuckGo',
+      origin: 'live',
+      cluster: 'reference',
+    });
+  }
+  for (const topic of data.RelatedTopics || []) {
+    if (topic.FirstURL && topic.Text && out.length < 10) {
+      out.push({
+        title: truncate(topic.Text.split(' - ')[0] || topic.Text, 80),
+        url: topic.FirstURL,
+        snippet: topic.Text,
+        provider: 'DuckDuckGo',
+        origin: 'live',
+        cluster: 'web',
+      });
+    }
+    for (const sub of topic.Topics || []) {
+      if (sub.FirstURL && sub.Text && out.length < 10) {
+        out.push({
+          title: truncate(sub.Text.split(' - ')[0] || sub.Text, 80),
+          url: sub.FirstURL,
+          snippet: sub.Text,
+          provider: 'DuckDuckGo',
+          origin: 'live',
+          cluster: 'web',
+        });
+      }
+    }
   }
   return out;
 }
@@ -221,17 +308,28 @@ async function queryWikipediaWebAndCard(
 /*                               IMAGE SEARCH                                 */
 /* -------------------------------------------------------------------------- */
 
+const vqdCache = new Map<string, { value: string; expiresAt: number }>();
+
 async function getDdgVqd(query: string): Promise<string | null> {
+  const key = query.toLowerCase();
+  const cached = vqdCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
   const res = await fetchText(`https://duckduckgo.com/?q=${encodeURIComponent(query)}&iax=images&ia=images`, {
     Accept: 'text/html',
   });
   if (!res.ok || !res.text) return null;
-  const m1 = res.text.match(/vqd="([^"]+)"/i);
-  if (m1?.[1]) return m1[1];
-  const m2 = res.text.match(/vqd='([^']+)'/i);
-  if (m2?.[1]) return m2[1];
-  const m3 = res.text.match(/vqd=([\d-]+)/i);
-  return m3?.[1] || null;
+  const match =
+    res.text.match(/vqd=["']([^"']+)["']/i) ||
+    res.text.match(/"vqd"\s*:\s*"([^"]+)"/i) ||
+    res.text.match(/vqd=([\d-]+)/i);
+  const value = match?.[1] || null;
+  if (value) {
+    vqdCache.set(key, { value, expiresAt: Date.now() + 120_000 });
+  }
+  return value;
 }
 
 async function queryDdgImages(query: string, lang: 'ru' | 'en'): Promise<ImageResult[]> {
@@ -413,6 +511,74 @@ async function queryRutubeVideos(query: string): Promise<VideoResult[]> {
     }));
 }
 
+async function queryDailymotionVideos(query: string, lang: 'ru' | 'en'): Promise<VideoResult[]> {
+  const fields = 'id,title,url,thumbnail_360_url,duration,views_total,created_time,owner.screenname';
+  const url = `https://api.dailymotion.com/videos?search=${encodeURIComponent(query)}&limit=18&fields=${fields}&languages=${lang}`;
+  const data = await fetchJson<{
+    list?: Array<{
+      id: string;
+      title?: string;
+      url?: string;
+      thumbnail_360_url?: string;
+      duration?: number;
+      views_total?: number;
+      created_time?: number;
+      'owner.screenname'?: string;
+    }>;
+  }>(url);
+
+  return (data?.list || [])
+    .filter((v) => v.url && v.thumbnail_360_url)
+    .map((v) => ({
+      id: `vid_dm_${v.id}`,
+      title: v.title || query,
+      url: v.url!,
+      thumbnailUrl: v.thumbnail_360_url!,
+      channel: v['owner.screenname'] || 'Dailymotion',
+      duration: formatDurationSec(v.duration),
+      published: v.created_time ? formatDateShort(new Date(v.created_time * 1000).toISOString()) : undefined,
+      views: formatViews(v.views_total),
+      domain: 'dailymotion.com',
+      provider: 'Dailymotion',
+    }));
+}
+
+async function queryBingNewsRss(query: string, lang: 'ru' | 'en'): Promise<NewsResult[]> {
+  const setLang = lang === 'ru' ? 'ru' : 'en';
+  const url = `https://www.bing.com/news/search?q=${encodeURIComponent(query)}&format=rss&setlang=${setLang}`;
+  const res = await fetchText(url, { Accept: 'application/rss+xml, text/xml, application/xml' });
+  if (!res.ok || !res.text) return [];
+  return parseNewsRss(res.text, 'news_bn', 'Bing News');
+}
+
+export function parseNewsRss(xml: string, idPrefix: string, provider: string): NewsResult[] {
+  const out: NewsResult[] = [];
+  if (!xml) return out;
+  const itemRe = /<item>([\s\S]*?)<\/item>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = itemRe.exec(xml)) !== null && out.length < 24) {
+    const block = m[1];
+    const title = extractXmlTag(block, 'title');
+    const link = extractXmlTag(block, 'link');
+    const pubDate = extractXmlTag(block, 'pubDate');
+    const source = extractXmlTag(block, 'source') || extractXmlTag(block, 'News:Source') || extractDomain(link);
+    const description = stripHtml(extractXmlTag(block, 'description'));
+    if (!title || !link) continue;
+
+    out.push({
+      id: `${idPrefix}_${out.length}`,
+      title: title.replace(/\s*-\s*[^-]+$/, '').trim() || title,
+      url: link,
+      domain: extractDomain(link),
+      source,
+      snippet: description && description !== title ? truncate(description, 200) : '',
+      publishedAt: pubDate ? formatDateShort(pubDate) : undefined,
+      provider,
+    });
+  }
+  return out;
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                NEWS SEARCH                                 */
 /* -------------------------------------------------------------------------- */
@@ -424,31 +590,7 @@ async function queryGoogleNewsRss(query: string, lang: 'ru' | 'en'): Promise<New
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
   const res = await fetchText(url, { Accept: 'application/rss+xml, text/xml, application/xml' });
   if (!res.ok || !res.text) return [];
-
-  const out: NewsResult[] = [];
-  const itemRe = /<item>([\s\S]*?)<\/item>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = itemRe.exec(res.text)) !== null && out.length < 24) {
-    const block = m[1];
-    const title = extractXmlTag(block, 'title');
-    const link = extractXmlTag(block, 'link');
-    const pubDate = extractXmlTag(block, 'pubDate');
-    const source = extractXmlTag(block, 'source') || extractDomain(link);
-    const description = stripHtml(extractXmlTag(block, 'description'));
-    if (!title || !link) continue;
-
-    out.push({
-      id: `news_gn_${out.length}`,
-      title: title.replace(/\s*-\s*[^-]+$/, '').trim() || title,
-      url: link,
-      domain: extractDomain(link),
-      source,
-      snippet: description && description !== title ? truncate(description, 200) : '',
-      publishedAt: pubDate ? formatDateShort(pubDate) : undefined,
-      provider: 'News',
-    });
-  }
-  return out;
+  return parseNewsRss(res.text, 'news_gn', 'Google News');
 }
 
 async function queryDdgNews(query: string, lang: 'ru' | 'en'): Promise<NewsResult[]> {
@@ -531,22 +673,24 @@ export async function runAetherSearch(
   }
 
   if (lens === 'videos') {
-    const [ddgRes, rtRes] = await Promise.all([
+    const [ddgRes, dmRes, rtRes] = await Promise.all([
       timed<VideoResult[]>('Web Video', () => queryDdgVideos(cleanQuery, lang), []),
+      timed<VideoResult[]>('Dailymotion', () => queryDailymotionVideos(cleanQuery, lang), []),
       lang === 'ru'
         ? timed<VideoResult[]>('RuTube', () => queryRutubeVideos(cleanQuery), [])
         : Promise.resolve({ items: [] as VideoResult[], status: { name: 'RuTube', status: 'empty' as const, count: 0, latencyMs: 0, origin: 'live' as const } }),
     ]);
-    providers.push(ddgRes.status);
+    providers.push(ddgRes.status, dmRes.status);
     if (lang === 'ru') providers.push(rtRes.status);
 
     const videos = dedupeBy(
       [
         ...(Array.isArray(ddgRes.items) ? ddgRes.items : []),
         ...(Array.isArray(rtRes.items) ? rtRes.items : []),
+        ...(Array.isArray(dmRes.items) ? dmRes.items : []),
       ],
       (v) => v.url,
-    ).slice(0, 32);
+    ).slice(0, 36);
 
     return {
       ...rankAndSynthesize({
@@ -565,19 +709,21 @@ export async function runAetherSearch(
   }
 
   if (lens === 'news') {
-    const [gnRes, ddgRes] = await Promise.all([
+    const [gnRes, bnRes, ddgRes] = await Promise.all([
       timed<NewsResult[]>('Google News', () => queryGoogleNewsRss(cleanQuery, lang), []),
+      timed<NewsResult[]>('Bing News', () => queryBingNewsRss(cleanQuery, lang), []),
       timed<NewsResult[]>('Web News', () => queryDdgNews(cleanQuery, lang), []),
     ]);
-    providers.push(gnRes.status, ddgRes.status);
+    providers.push(gnRes.status, bnRes.status, ddgRes.status);
 
     const news = dedupeBy(
       [
         ...(Array.isArray(ddgRes.items) ? ddgRes.items : []),
         ...(Array.isArray(gnRes.items) ? gnRes.items : []),
+        ...(Array.isArray(bnRes.items) ? bnRes.items : []),
       ],
       (n) => n.url,
-    ).slice(0, 30);
+    ).slice(0, 32);
 
     return {
       ...rankAndSynthesize({
@@ -596,10 +742,11 @@ export async function runAetherSearch(
   }
 
   // Default: ALL websites from the real internet!
-  const [ddgHtml, ddgLite, braveRes, wikiRes] = await Promise.all([
+  const [ddgHtml, ddgLite, braveRes, ddgInstant, wikiRes] = await Promise.all([
     timed<RawCandidate[]>('DuckDuckGo', () => queryDuckDuckGoWeb(cleanQuery, lang), []),
     timed<RawCandidate[]>('DDG Lite', () => queryDuckDuckGoLite(cleanQuery, lang), []),
     timed<RawCandidate[]>('Brave', () => queryBraveWeb(cleanQuery, lang), []),
+    timed<RawCandidate[]>('DDG API', () => queryDuckDuckGoInstant(cleanQuery, lang), []),
     timed<{ candidates: RawCandidate[]; wikiCard?: WikiCard }>(
       'Wikipedia',
       () => queryWikipediaWebAndCard(cleanQuery, lang),
@@ -611,10 +758,13 @@ export async function runAetherSearch(
   const ddgHtmlItems = Array.isArray(ddgHtml.items) ? ddgHtml.items : [];
   const ddgLiteItems = Array.isArray(ddgLite.items) ? ddgLite.items : [];
   const braveItems = Array.isArray(braveRes.items) ? braveRes.items : [];
+  const instantItems = Array.isArray(ddgInstant.items) ? ddgInstant.items : [];
 
   providers.push(
     ddgHtml.status,
+    ddgLite.status,
     braveRes.status,
+    ddgInstant.status,
     { ...wikiRes.status, count: wikiCandidates.length, status: wikiCandidates.length > 0 ? 'ok' : 'empty' },
   );
 
@@ -622,6 +772,7 @@ export async function runAetherSearch(
   const webCandidates = [
     ...(ddgHtmlItems.length > 0 ? ddgHtmlItems : ddgLiteItems),
     ...braveItems,
+    ...instantItems,
     ...wikiCandidates,
   ];
 

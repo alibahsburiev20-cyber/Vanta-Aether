@@ -283,6 +283,11 @@ export function SearchPage({
                     </button>
                   ))}
                 </div>
+                {Array.isArray(data.providers) && data.providers.length > 0 && (
+                  <div className="mt-3 border-t pt-2.5 text-[11px] chrome-text-muted" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {data.providers.map((p) => `${p.name}: ${p.status}`).join(' · ')}
+                  </div>
+                )}
               </div>
             )}
 
