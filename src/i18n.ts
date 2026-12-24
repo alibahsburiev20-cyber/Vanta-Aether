@@ -3,23 +3,19 @@ import type { Language, SearchLens } from './core/types';
 export const LENS_META: Record<SearchLens, { label: { ru: string; en: string }; hint: { ru: string; en: string } }> = {
   all: {
     label: { ru: 'Все', en: 'All' },
-    hint: { ru: 'Все источники', en: 'All sources' },
+    hint: { ru: 'Все сайты', en: 'All websites' },
   },
-  deep: {
-    label: { ru: 'Статьи', en: 'Articles' },
-    hint: { ru: 'Исследования и лонгриды', en: 'Research & long reads' },
+  images: {
+    label: { ru: 'Картинки', en: 'Images' },
+    hint: { ru: 'Поиск изображений', en: 'Image search' },
   },
-  code: {
-    label: { ru: 'Код', en: 'Code' },
-    hint: { ru: 'GitHub и документация', en: 'GitHub & docs' },
+  videos: {
+    label: { ru: 'Видео', en: 'Videos' },
+    hint: { ru: 'Поиск видео', en: 'Video search' },
   },
-  fact: {
-    label: { ru: 'Факты', en: 'Wiki' },
-    hint: { ru: 'Энциклопедии и справка', en: 'Reference & wiki' },
-  },
-  clean: {
-    label: { ru: 'Без SEO', en: 'Clean' },
-    hint: { ru: 'Без спама и рекламы', en: 'No spam or ads' },
+  news: {
+    label: { ru: 'Новости', en: 'News' },
+    hint: { ru: 'Свежие новости', en: 'Latest news' },
   },
 };
 

@@ -35,9 +35,13 @@ test('resolveOmniboxInput handles URLs, commands, lens bangs, and plain queries'
   assert.equal(resolveOmniboxInput('github.com').url, 'https://github.com');
   assert.equal(resolveOmniboxInput('https://arxiv.org/').url, 'https://arxiv.org/');
 
-  const bang = resolveOmniboxInput('!code rust search engine');
-  assert.equal(bang.isSearch, true);
-  assert.equal(bang.url, 'aether://search?q=rust+search+engine&lens=code');
+  const imgBang = resolveOmniboxInput('!img sunset ocean');
+  assert.equal(imgBang.isSearch, true);
+  assert.equal(imgBang.url, 'aether://search?q=sunset+ocean&lens=images');
+
+  const vidBang = resolveOmniboxInput('!video cats');
+  assert.equal(vidBang.isSearch, true);
+  assert.equal(vidBang.url, 'aether://search?q=cats&lens=videos');
 });
 
 test('detectLanguage differentiates Russian and English queries', () => {
@@ -48,8 +52,8 @@ test('detectLanguage differentiates Russian and English queries', () => {
 test('rankAndSynthesize filters SEO spam, strips params, merges dupes, and builds graph', () => {
   const response = rankAndSynthesize({
     query: 'chromium privacy browser',
-    lens: 'clean',
-    antiSeoLevel: 'strict',
+    lens: 'all',
+    antiSeoLevel: 'maximum',
     mode: 'index-fallback',
     tookMs: 12,
     providers: [{ name: 'Test', status: 'ok', count: 4, latencyMs: 12, origin: 'index' }],

@@ -1,5 +1,11 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 
+export interface NativeFetchResult {
+  status: number;
+  ok: boolean;
+  body: string;
+}
+
 export interface AetherBrowserPluginInterface {
   show(options: {
     url: string;
@@ -16,6 +22,7 @@ export interface AetherBrowserPluginInterface {
   goForward(): Promise<{ handled: boolean }>;
   reload(): Promise<void>;
   clearData(): Promise<void>;
+  nativeFetch(options: { url: string; headers?: Record<string, string> }): Promise<NativeFetchResult>;
   addListener(
     eventName: 'urlChange',
     listener: (data: { url: string; title: string; canGoBack: boolean; canGoForward: boolean }) => void,

@@ -3,19 +3,23 @@ import {
   Bookmark,
   BookOpen,
   ExternalLink,
+  Image as ImageIcon,
   Loader2,
+  MapPin,
+  Newspaper,
+  Play,
   Search,
-  Shield,
   X,
 } from 'lucide-react';
-import { CLUSTER_COLORS } from '../../core/search/ranker';
 import type {
   BookmarkItem,
-  ResultCluster,
+  ImageResult,
+  NewsResult,
   SearchLens,
   SearchResponse,
   SearchResult,
   VantaSettings,
+  VideoResult,
 } from '../../core/types';
 import { buildSearchUrl } from '../../core/utils';
 import { apiSearch } from '../../hooks/useVantaStore';
@@ -35,7 +39,12 @@ interface SearchPageProps {
   onToggleBookmark: (url: string, title: string) => void;
 }
 
-type ViewMode = 'list' | 'graph' | 'compare';
+const TAB_ICONS: Record<SearchLens, typeof Search> = {
+  all: Search,
+  images: ImageIcon,
+  videos: Play,
+  news: Newspaper,
+};
 
 function formatBreadcrumb(url: string): string {
   try {
@@ -64,12 +73,10 @@ export function SearchPage({
 
   const [queryInput, setQueryInput] = useState(initialQuery);
   const [lens, setLens] = useState<SearchLens>(initialLens);
-  const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [data, setData] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [expandedSignalId, setExpandedSignalId] = useState<string | null>(null);
-  const [clusterFilter, setClusterFilter] = useState<ResultCluster | 'all'>('all');
+  const [lightboxImage, setLightboxImage] = useState<ImageResult | null>(null);
 
   useEffect(() => {
     setQueryInput(initialQuery);
@@ -81,7 +88,7 @@ export function SearchPage({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    setClusterFilter('all');
+    setLightboxImage(null);
 
     apiSearch(initialQuery, initialLens, settings.antiSeoLevel)
       .then((res) => {
@@ -104,20 +111,32 @@ export function SearchPage({
     onNavigate(buildSearchUrl(nextQuery.trim(), nextLens));
   };
 
-  const visibleResults = (data?.results || []).filter(
-    (r) => clusterFilter === 'all' || r.cluster === clusterFilter,
-  );
-
   const isBookmarked = (url: string) => bookmarks.some((b) => b.url === url);
+
+  const mapsUrl = `https://www.openstreetmap.org/search?query=${encodeURIComponent(initialQuery || queryInput)}`;
+  const fallbackEngines = [
+    { name: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${encodeURIComponent(initialQuery)}` },
+    { name: 'Google', url: `https://www.google.com/search?q=${encodeURIComponent(initialQuery)}` },
+    { name: 'Яндекс', url: `https://ya.ru/search/?text=${encodeURIComponent(initialQuery)}` },
+  ];
+
+  const totalCount =
+    lens === 'images'
+      ? data?.images?.length || 0
+      : lens === 'videos'
+        ? data?.videos?.length || 0
+        : lens === 'news'
+          ? data?.news?.length || 0
+          : data?.results.length || 0;
 
   return (
     <div className="chrome-canvas h-full w-full overflow-y-auto">
-      {/* Classic sticky search header (Kagi / Google / Brave Search style) */}
+      {/* Classic sticky search header (Google / Yandex / DuckDuckGo / Brave) */}
       <div
-        className="sticky top-0 z-10 border-b px-4 pt-4 sm:px-8"
+        className="sticky top-0 z-10 border-b px-4 pt-3.5 sm:px-8"
         style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
       >
-        <div className="mx-auto max-w-[1140px]">
+        <div className="mx-auto max-w-[1160px]">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -128,13 +147,13 @@ export function SearchPage({
             <button
               type="button"
               onClick={() => onNavigate('aether://newtab')}
-              className="hidden shrink-0 items-center gap-2 sm:flex"
+              className="hidden shrink-0 items-center sm:flex"
               title="Vanta"
             >
               <AetherLogo size={28} />
             </button>
 
-            <div className="chrome-input flex h-10 w-full max-w-[640px] items-center gap-2.5 rounded-full px-4">
+            <div className="chrome-input flex h-10 w-full max-w-[650px] items-center gap-2.5 rounded-full px-4">
               <input
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
@@ -161,58 +180,44 @@ export function SearchPage({
             </div>
           </form>
 
-          {/* Underline category tabs (exactly like Google / Brave Search / Kagi) */}
-          <div className="mt-3 flex items-center justify-between gap-4 overflow-x-auto">
-            <div className="flex items-center gap-1 sm:ml-10">
-              {(['all', 'deep', 'code', 'fact', 'clean'] as SearchLens[]).map((item) => {
-                const active = lens === item;
-                return (
-                  <button
-                    key={item}
-                    onClick={() => runSearch(initialQuery || queryInput, item)}
-                    className={`relative shrink-0 px-3 pb-2.5 pt-1 text-[13px] font-medium transition ${
-                      active ? 'chrome-text' : 'chrome-text-secondary hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {LENS_META[item].label[lang]}
-                    {active && (
-                      <span
-                        className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full"
-                        style={{ backgroundColor: 'var(--link-color)' }}
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="hidden items-center gap-3 pb-2 text-xs sm:flex">
-              {(
-                [
-                  { id: 'list', label: copy.viewList },
-                  { id: 'graph', label: copy.viewGraph },
-                  { id: 'compare', label: copy.viewCompare },
-                ] as const
-              ).map(({ id, label }) => (
+          {/* Real search tabs: Все | Картинки | Видео | Новости | Карты */}
+          <div className="mt-2.5 flex items-center gap-1 overflow-x-auto sm:ml-10">
+            {(['all', 'images', 'videos', 'news'] as SearchLens[]).map((item) => {
+              const Icon = TAB_ICONS[item];
+              const active = lens === item;
+              return (
                 <button
-                  key={id}
-                  onClick={() => setViewMode(id)}
-                  className={`transition ${
-                    viewMode === id
-                      ? 'font-medium text-[var(--link-color)]'
-                      : 'chrome-text-muted hover:text-[var(--text-primary)]'
+                  key={item}
+                  onClick={() => runSearch(initialQuery || queryInput, item)}
+                  className={`relative flex shrink-0 items-center gap-1.5 px-3 pb-2.5 pt-1 text-[13px] font-medium transition ${
+                    active ? 'chrome-text' : 'chrome-text-secondary hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {label}
+                  <Icon className="h-3.5 w-3.5" style={active ? { color: 'var(--link-color)' } : undefined} />
+                  <span>{LENS_META[item].label[lang]}</span>
+                  {active && (
+                    <span
+                      className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--link-color)' }}
+                    />
+                  )}
                 </button>
-              ))}
-            </div>
+              );
+            })}
+
+            <button
+              onClick={() => onNavigate(mapsUrl)}
+              className="flex shrink-0 items-center gap-1.5 px-3 pb-2.5 pt-1 text-[13px] font-medium chrome-text-secondary transition hover:text-[var(--text-primary)]"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>{lang === 'ru' ? 'Карты' : 'Maps'}</span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Results body */}
-      <div className="mx-auto max-w-[1140px] px-4 py-4 sm:px-8">
+      <div className="mx-auto max-w-[1160px] px-4 py-4 sm:px-8">
         {loading && (
           <div className="flex items-center gap-2.5 py-12 text-sm chrome-text-secondary sm:ml-10">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -228,227 +233,247 @@ export function SearchPage({
 
         {data && !loading && (
           <div className="animate-aether-in sm:ml-10">
-            {/* Quiet stats line */}
-            <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs chrome-text-muted">
+            {/* Compact result count */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs chrome-text-muted">
               <span>
-                {data.results.length} {lang === 'ru' ? 'результатов' : 'results'} ({(data.tookMs / 1000).toFixed(2)} {lang === 'ru' ? 'сек' : 's'})
+                {totalCount > 0
+                  ? `${lang === 'ru' ? 'Найдено' : 'About'} ${totalCount} (${(data.tookMs / 1000).toFixed(2)} ${lang === 'ru' ? 'сек' : 's'})`
+                  : lang === 'ru'
+                    ? 'Прямые источники недоступны в этой сети'
+                    : 'No direct results returned in this network'}
               </span>
-              <span>·</span>
-              <span>
-                {data.mode === 'live'
-                  ? copy.modeLive
-                  : data.mode === 'hybrid-live'
-                    ? copy.modeHybrid
-                    : copy.modeIndex}
-              </span>
-              {data.seoFilteredCount > 0 && (
-                <>
-                  <span>·</span>
-                  <span>
-                    {copy.seoRemoved}: {data.seoFilteredCount}
-                  </span>
-                </>
-              )}
-              {data.trackersRemovedCount > 0 && (
-                <>
-                  <span>·</span>
-                  <span>
-                    {copy.strippedLabel}: {data.trackersRemovedCount}
-                  </span>
-                </>
+              {totalCount > 0 && (
+                <div className="flex items-center gap-2">
+                  <span>{lang === 'ru' ? 'Также искать в:' : 'Also try:'}</span>
+                  {fallbackEngines.map((eng) => (
+                    <button
+                      key={eng.name}
+                      onClick={() => onNavigate(eng.url)}
+                      className="chrome-link"
+                    >
+                      {eng.name}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
-            {viewMode === 'graph' && (
-              <SearchKnowledgeGraph response={data} onOpenUrl={(url) => onNavigate(url)} />
-            )}
-
-            {viewMode === 'compare' && (
-              <div className="chrome-surface overflow-x-auto rounded-xl">
-                <table className="w-full min-w-[640px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b text-[11px] chrome-text-muted" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <th className="px-4 py-2.5 font-medium">{lang === 'ru' ? 'Сайт' : 'Site'}</th>
-                      <th className="px-3 py-2.5 font-medium">{lang === 'ru' ? 'Тип' : 'Type'}</th>
-                      <th className="px-3 py-2.5 font-medium">{copy.signalScore}</th>
-                      <th className="px-3 py-2.5 font-medium">{lang === 'ru' ? 'Доверие' : 'Trust'}</th>
-                      <th className="px-3 py-2.5 font-medium">{lang === 'ru' ? 'Чистота' : 'Clean'}</th>
-                      <th className="px-4 py-2.5 text-right font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleResults.map((res) => (
-                      <tr
-                        key={res.id}
-                        className="chrome-hover border-b transition"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <td className="max-w-[300px] px-4 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <SiteFavicon url={res.url} size={14} />
-                            <button
-                              onClick={() => onNavigate(res.url)}
-                              className="chrome-link truncate font-medium text-left"
-                            >
-                              {res.title}
-                            </button>
-                          </div>
-                          <div className="truncate pl-5 text-[11px] chrome-text-muted">{res.domain}</div>
-                        </td>
-                        <td className="px-3 py-2.5 capitalize chrome-text-secondary">{res.cluster}</td>
-                        <td className="px-3 py-2.5 font-semibold chrome-text">{res.signal.total}</td>
-                        <td className="px-3 py-2.5 chrome-text-secondary">{res.signal.trust}</td>
-                        <td className="px-3 py-2.5 text-emerald-500">{res.signal.cleanliness}</td>
-                        <td className="px-4 py-2.5 text-right">
-                          <button
-                            onClick={() => onNavigate(res.url)}
-                            className="chrome-link text-xs"
-                          >
-                            {lang === 'ru' ? 'Открыть' : 'Open'}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {/* Empty / Offline fallback with direct one-click open inside Vanta-Aether */}
+            {totalCount === 0 && (
+              <div className="chrome-surface max-w-xl rounded-xl p-5">
+                <div className="text-sm font-medium chrome-text">
+                  {lang === 'ru'
+                    ? `По запросу «${initialQuery}» результаты не загрузились.`
+                    : `Could not load results for “${initialQuery}”.`}
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed chrome-text-secondary">
+                  {lang === 'ru'
+                    ? 'Попробуйте открыть выдачу напрямую — она откроется прямо здесь внутри Vanta-Aether:'
+                    : 'Open live search directly inside Vanta-Aether:'}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {fallbackEngines.map((eng) => (
+                    <button
+                      key={eng.name}
+                      onClick={() => onNavigate(eng.url)}
+                      className="chrome-input chrome-hover flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {eng.name}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* Open Kagi / Google / Brave two-column layout */}
-            {viewMode === 'list' && (
-              <div className="grid gap-10 lg:grid-cols-[minmax(0,680px)_310px]">
-                {/* Left: Clean breathable search results (NO heavy boxes!) */}
-                <div className="space-y-6">
-                  {visibleResults.length === 0 ? (
-                    <div className="py-10 text-sm chrome-text-secondary">{copy.noResults}</div>
-                  ) : (
-                    visibleResults.map((res) => (
-                      <ResultRow
-                        key={res.id}
-                        result={res}
-                        bookmarked={isBookmarked(res.url)}
-                        expanded={expandedSignalId === res.id}
-                        language={lang}
-                        onToggleExpand={() =>
-                          setExpandedSignalId((cur) => (cur === res.id ? null : res.id))
-                        }
-                        onOpen={() => onNavigate(res.url)}
-                        onOpenNewTab={() => onOpenNewTab(res.url)}
-                        onOpenReader={() => onOpenReader(res.url)}
-                        onToggleBookmark={() => onToggleBookmark(res.url, res.title)}
+            {/* IMAGES GRID */}
+            {lens === 'images' && (data.images?.length || 0) > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {data.images!.map((img) => (
+                  <button
+                    key={img.id}
+                    onClick={() => setLightboxImage(img)}
+                    className="group flex flex-col overflow-hidden rounded-xl text-left transition"
+                  >
+                    <div
+                      className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border"
+                      style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                    >
+                      <img
+                        src={img.thumbnailUrl}
+                        alt={img.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                        onError={(e) => {
+                          (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
+                        }}
                       />
-                    ))
-                  )}
-
-                  {/* Related searches list at bottom (like Google / DuckDuckGo) */}
-                  {data.relatedQueries.length > 0 && (
-                    <div className="border-t pt-5" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <h3 className="mb-3 text-sm font-medium chrome-text">{copy.related}</h3>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {data.relatedQueries.map((rq) => (
-                          <button
-                            key={rq}
-                            onClick={() => runSearch(rq, lens)}
-                            className="chrome-surface chrome-hover flex items-center gap-2.5 rounded-full px-4 py-2 text-left text-[13px] chrome-text"
-                          >
-                            <Search className="h-3.5 w-3.5 shrink-0 chrome-text-muted" />
-                            <span className="truncate">{rq}</span>
-                          </button>
-                        ))}
-                      </div>
                     </div>
-                  )}
+                    <span className="mt-1.5 truncate text-xs font-medium chrome-text group-hover:underline">
+                      {img.title}
+                    </span>
+                    <span className="truncate text-[11px] chrome-text-muted">{img.domain}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* VIDEOS GRID */}
+            {lens === 'videos' && (data.videos?.length || 0) > 0 && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {data.videos!.map((vid) => (
+                  <VideoCard key={vid.id} video={vid} onOpen={() => onNavigate(vid.url)} />
+                ))}
+              </div>
+            )}
+
+            {/* NEWS FEED */}
+            {lens === 'news' && (data.news?.length || 0) > 0 && (
+              <div className="max-w-[740px] space-y-5">
+                {data.news!.map((item) => (
+                  <NewsRow key={item.id} item={item} onOpen={() => onNavigate(item.url)} />
+                ))}
+              </div>
+            )}
+
+            {/* ALL WEB RESULTS (Classic Google / Brave / Kagi layout) */}
+            {lens === 'all' && data.results.length > 0 && (
+              <div className="grid gap-10 lg:grid-cols-[minmax(0,680px)_310px]">
+                <div className="space-y-6">
+                  {data.results.map((res) => (
+                    <ResultRow
+                      key={res.id}
+                      result={res}
+                      bookmarked={isBookmarked(res.url)}
+                      language={lang}
+                      onOpen={() => onNavigate(res.url)}
+                      onOpenNewTab={() => onOpenNewTab(res.url)}
+                      onOpenReader={() => onOpenReader(res.url)}
+                      onToggleBookmark={() => onToggleBookmark(res.url, res.title)}
+                    />
+                  ))}
+
+                  {/* Quick bottom links to switch to Images / Video / News */}
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-5" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {(['images', 'videos', 'news'] as SearchLens[]).map((tab) => {
+                      const Icon = TAB_ICONS[tab];
+                      return (
+                        <button
+                          key={tab}
+                          onClick={() => runSearch(initialQuery, tab)}
+                          className="chrome-surface chrome-hover flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium chrome-text"
+                        >
+                          <Icon className="h-3.5 w-3.5 chrome-text-muted" />
+                          <span>
+                            {LENS_META[tab].label[lang]}: «{initialQuery}»
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Right: Knowledge / Quick Answer Card (like Kagi & Google) */}
-                <aside className="order-first space-y-4 lg:order-last">
-                  <div className="chrome-surface rounded-xl p-4">
-                    <h2 className="text-sm font-semibold chrome-text">{copy.synthesisTitle}</h2>
-                    <p className="mt-2 text-[13px] leading-relaxed chrome-text-secondary">
-                      {data.synthesis.summary}
-                    </p>
-
-                    {data.synthesis.facts.length > 0 && (
-                      <ul className="mt-3 space-y-2.5 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                        {data.synthesis.facts.map((fact, idx) => (
-                          <li key={`${fact.sourceUrl}-${idx}`} className="text-[12.5px] leading-relaxed chrome-text-secondary">
-                            <span>{fact.text} </span>
-                            <button
-                              onClick={() => onNavigate(fact.sourceUrl)}
-                              className="chrome-link inline font-medium"
-                              title={fact.sourceDomain}
-                            >
-                              [{fact.sourceIndex}]
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {/* Cluster filter chips */}
-                  <div className="chrome-surface rounded-xl p-4">
-                    <div className="mb-2.5 text-xs font-medium chrome-text">
-                      {lang === 'ru' ? 'Фильтр по типу' : 'Filter by type'}
+                {/* Right Wikipedia Knowledge Panel (just like Google / Kagi!) */}
+                {data.wikiCard && (
+                  <aside className="order-first lg:order-last">
+                    <div className="chrome-surface overflow-hidden rounded-xl">
+                      {data.wikiCard.thumbnailUrl && (
+                        <img
+                          src={data.wikiCard.thumbnailUrl}
+                          alt={data.wikiCard.title}
+                          referrerPolicy="no-referrer"
+                          className="max-h-52 w-full object-cover"
+                        />
+                      )}
+                      <div className="p-4">
+                        <button
+                          onClick={() => onNavigate(data.wikiCard!.url)}
+                          className="chrome-link text-left text-base font-semibold"
+                        >
+                          {data.wikiCard.title}
+                        </button>
+                        <p className="mt-2 text-[13px] leading-relaxed chrome-text-secondary">
+                          {data.wikiCard.extract}
+                        </p>
+                        <button
+                          onClick={() => onNavigate(data.wikiCard!.url)}
+                          className="chrome-link mt-3 inline-flex items-center gap-1 text-xs"
+                        >
+                          <span>{lang === 'ru' ? 'Читать в Википедии' : 'Read on Wikipedia'}</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        onClick={() => setClusterFilter('all')}
-                        className={`rounded-full px-2.5 py-1 text-xs transition ${
-                          clusterFilter === 'all'
-                            ? 'bg-[var(--link-color)] text-[#0b0c10] font-medium'
-                            : 'chrome-hover chrome-text-secondary border'
-                        }`}
-                        style={clusterFilter === 'all' ? undefined : { borderColor: 'var(--border-subtle)' }}
-                      >
-                        {lang === 'ru' ? 'Все' : 'All'} ({data.results.length})
-                      </button>
-                      {(Object.entries(data.clusters) as Array<[ResultCluster, number]>)
-                        .filter(([, count]) => count > 0)
-                        .map(([cluster, count]) => (
-                          <button
-                            key={cluster}
-                            onClick={() => setClusterFilter(cluster)}
-                            className={`rounded-full px-2.5 py-1 text-xs capitalize transition ${
-                              clusterFilter === cluster
-                                ? 'bg-[var(--link-color)] text-[#0b0c10] font-medium'
-                                : 'chrome-hover chrome-text-secondary border'
-                            }`}
-                            style={clusterFilter === cluster ? undefined : { borderColor: 'var(--border-subtle)' }}
-                          >
-                            {cluster} ({count})
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-
-                  {/* Sources summary */}
-                  <div className="chrome-surface rounded-xl p-4">
-                    <div className="mb-2 text-xs font-medium chrome-text">{copy.providers}</div>
-                    <div className="space-y-1.5">
-                      {data.providers.map((p) => (
-                        <div key={p.name} className="flex items-center justify-between text-xs">
-                          <span className="flex items-center gap-2 chrome-text-secondary">
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                p.status === 'ok' ? 'bg-emerald-500' : 'bg-zinc-500'
-                              }`}
-                            />
-                            {p.name}
-                          </span>
-                          <span className="tabular-nums chrome-text-muted">
-                            {p.count} · {p.latencyMs}ms
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </aside>
+                  </aside>
+                )}
               </div>
             )}
           </div>
         )}
       </div>
+
+      {/* Image Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="chrome-surface animate-aether-in flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium chrome-text">{lightboxImage.title}</div>
+                <div className="truncate text-xs chrome-text-muted">
+                  {lightboxImage.domain}
+                  {lightboxImage.width && lightboxImage.height ? ` · ${lightboxImage.width}×${lightboxImage.height}` : ''}
+                </div>
+              </div>
+              <button
+                onClick={() => setLightboxImage(null)}
+                className="chrome-hover flex h-8 w-8 shrink-0 items-center justify-center rounded-lg chrome-text-muted"
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
+              <img
+                src={lightboxImage.imageUrl}
+                alt={lightboxImage.title}
+                referrerPolicy="no-referrer"
+                className="max-h-[65dvh] max-w-full rounded-lg object-contain"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <button
+                onClick={() => {
+                  const target = lightboxImage.imageUrl;
+                  setLightboxImage(null);
+                  onNavigate(target);
+                }}
+                className="chrome-input chrome-hover rounded-lg px-3.5 py-2 text-xs font-medium"
+              >
+                {lang === 'ru' ? 'Открыть оригинал' : 'Open image'}
+              </button>
+              <button
+                onClick={() => {
+                  const target = lightboxImage.sourceUrl;
+                  setLightboxImage(null);
+                  onNavigate(target);
+                }}
+                className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
+                style={{ backgroundColor: 'var(--link-color)', color: settings.theme === 'emerald' ? '#fff' : '#0b0c10' }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                {lang === 'ru' ? 'Перейти на сайт' : 'Visit site'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -456,9 +481,7 @@ export function SearchPage({
 function ResultRow({
   result,
   bookmarked,
-  expanded,
   language,
-  onToggleExpand,
   onOpen,
   onOpenNewTab,
   onOpenReader,
@@ -466,9 +489,7 @@ function ResultRow({
 }: {
   result: SearchResult;
   bookmarked: boolean;
-  expanded: boolean;
   language: 'ru' | 'en';
-  onToggleExpand: () => void;
   onOpen: () => void;
   onOpenNewTab: () => void;
   onOpenReader: () => void;
@@ -476,42 +497,22 @@ function ResultRow({
 }) {
   return (
     <article className="group">
-      {/* Favicon + breadcrumb row (Google / Kagi exact pattern) */}
       <div className="flex items-center gap-2">
         <SiteFavicon url={result.url} size={18} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[12px] chrome-text">
-            <span className="truncate font-medium">{result.domain}</span>
-            {typeof result.stars === 'number' && result.stars > 0 && (
-              <span className="text-[11px] chrome-text-muted">★ {result.stars.toLocaleString()}</span>
-            )}
-          </div>
+          <div className="truncate text-[12px] font-medium chrome-text">{result.domain}</div>
           <div className="truncate text-[11px] chrome-text-muted">{formatBreadcrumb(result.url)}</div>
         </div>
-        <button
-          onClick={onToggleExpand}
-          title={language === 'ru' ? 'Оценка качества источника' : 'Source score breakdown'}
-          className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] chrome-text-muted transition hover:text-[var(--text-primary)]"
-        >
-          <Shield className="h-3.5 w-3.5 text-emerald-500/80" />
-          <span className="tabular-nums">{result.signal.total}</span>
-        </button>
       </div>
 
-      {/* Real blue clickable result title */}
-      <button
-        onClick={onOpen}
-        className="chrome-link mt-1 block text-left text-[19px] font-normal leading-snug"
-      >
+      <button onClick={onOpen} className="chrome-link mt-1 block text-left text-[19px] font-normal leading-snug">
         {result.title}
       </button>
 
-      {/* Clean readable snippet */}
       <p className="mt-1 text-[14px] leading-[1.58] chrome-text-secondary">
         {result.snippet}
       </p>
 
-      {/* Quiet inline action row */}
       <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] chrome-text-muted">
         <button onClick={onOpenReader} className="flex items-center gap-1 hover:text-[var(--text-primary)]">
           <BookOpen className="h-3 w-3" />
@@ -523,118 +524,83 @@ function ResultRow({
         </button>
         <button
           onClick={onToggleBookmark}
-          className={`flex items-center gap-1 hover:text-[var(--text-primary)] ${
-            bookmarked ? 'text-[var(--link-color)]' : ''
-          }`}
+          className={`flex items-center gap-1 hover:text-[var(--text-primary)] ${bookmarked ? 'text-[var(--link-color)]' : ''}`}
         >
           <Bookmark className={`h-3 w-3 ${bookmarked ? 'fill-current' : ''}`} />
           <span>{bookmarked ? (language === 'ru' ? 'Сохранено' : 'Saved') : (language === 'ru' ? 'Сохранить' : 'Save')}</span>
         </button>
-        <span className="ml-auto hidden text-[11px] sm:inline">{result.provider}</span>
       </div>
-
-      {/* Expandable score breakdown */}
-      {expanded && (
-        <div className="chrome-surface mt-2.5 grid grid-cols-2 gap-3 rounded-lg p-3 sm:grid-cols-5">
-          {[
-            { label: language === 'ru' ? 'Релев.' : 'Relevance', value: result.signal.relevance },
-            { label: language === 'ru' ? 'Доверие' : 'Trust', value: result.signal.trust },
-            { label: language === 'ru' ? 'Чистота' : 'Clean', value: result.signal.cleanliness },
-            { label: language === 'ru' ? 'Свежесть' : 'Fresh', value: result.signal.freshness },
-            { label: language === 'ru' ? 'Глубина' : 'Depth', value: result.signal.depth },
-          ].map((m) => (
-            <div key={m.label}>
-              <div className="flex justify-between text-[11px]">
-                <span className="chrome-text-muted">{m.label}</span>
-                <span className="font-medium chrome-text">{m.value}</span>
-              </div>
-              <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--border-subtle)' }}>
-                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${m.value}%` }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </article>
   );
 }
 
-function SearchKnowledgeGraph({
-  response,
-  onOpenUrl,
-}: {
-  response: SearchResponse;
-  onOpenUrl: (url: string) => void;
-}) {
-  const width = 900;
-  const height = 440;
-  const cx = width / 2;
-  const cy = height / 2;
-
-  const clusterNodes = response.graph.nodes.filter((n) => n.type === 'cluster');
-  const sourceNodes = response.graph.nodes.filter((n) => n.type === 'source');
-
-  const positions = new Map<string, { x: number; y: number }>();
-  positions.set('node_query', { x: cx, y: cy });
-
-  clusterNodes.forEach((node, i) => {
-    const angle = (i / Math.max(1, clusterNodes.length)) * Math.PI * 2 - Math.PI / 2;
-    positions.set(node.id, { x: cx + Math.cos(angle) * 125, y: cy + Math.sin(angle) * 105 });
-  });
-
-  sourceNodes.forEach((node, i) => {
-    const angle = (i / Math.max(1, sourceNodes.length)) * Math.PI * 2 - Math.PI / 3;
-    positions.set(node.id, { x: cx + Math.cos(angle) * 280, y: cy + Math.sin(angle) * 175 });
-  });
-
+function VideoCard({ video, onOpen }: { video: VideoResult; onOpen: () => void }) {
   return (
-    <div className="chrome-surface overflow-hidden rounded-xl p-2">
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-[440px] w-full">
-        {response.graph.edges.map((edge, idx) => {
-          const from = positions.get(edge.from);
-          const to = positions.get(edge.to);
-          if (!from || !to) return null;
-          return (
-            <line
-              key={idx}
-              x1={from.x}
-              y1={from.y}
-              x2={to.x}
-              y2={to.y}
-              stroke="var(--border-strong)"
-              strokeWidth={1.2}
-            />
-          );
-        })}
+    <button onClick={onOpen} className="group flex flex-col text-left">
+      <div
+        className="relative aspect-video w-full overflow-hidden rounded-xl border"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+      >
+        <img
+          src={video.thumbnailUrl}
+          alt={video.title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+        />
+        <span className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-90 transition group-hover:bg-black/35">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black/75 text-white">
+            <Play className="ml-0.5 h-5 w-5 fill-current" />
+          </span>
+        </span>
+        {video.duration && (
+          <span className="absolute bottom-2 right-2 rounded bg-black/82 px-1.5 py-0.5 text-[11px] font-medium text-white">
+            {video.duration}
+          </span>
+        )}
+      </div>
+      <div className="mt-2 line-clamp-2 text-[14px] font-medium leading-snug chrome-text group-hover:underline">
+        {video.title}
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs chrome-text-muted">
+        <span className="truncate">{video.channel}</span>
+        {video.views && <span>· {video.views}</span>}
+        {video.published && <span>· {video.published}</span>}
+      </div>
+    </button>
+  );
+}
 
-        {response.graph.nodes.map((node) => {
-          const pos = positions.get(node.id);
-          if (!pos) return null;
-          const isQuery = node.type === 'query';
-          const isCluster = node.type === 'cluster';
-          const r = isQuery ? 34 : isCluster ? 22 : 12;
-          const color = node.cluster ? CLUSTER_COLORS[node.cluster] : 'var(--link-color)';
-
-          return (
-            <g
-              key={node.id}
-              transform={`translate(${pos.x}, ${pos.y})`}
-              className={node.url ? 'cursor-pointer' : undefined}
-              onClick={() => node.url && onOpenUrl(node.url)}
-            >
-              <circle r={r} fill="var(--bg-surface)" stroke={isQuery ? 'var(--link-color)' : color} strokeWidth={1.6} />
-              <text
-                y={isQuery ? 4 : isCluster ? 4 : 24}
-                textAnchor="middle"
-                fill="var(--text-primary)"
-                fontSize={isQuery ? 11 : isCluster ? 9 : 10}
-              >
-                {node.label}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
+function NewsRow({ item, onOpen }: { item: NewsResult; onOpen: () => void }) {
+  return (
+    <article className="flex items-start gap-4 border-b pb-5" style={{ borderColor: 'var(--border-subtle)' }}>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-xs chrome-text-muted">
+          <SiteFavicon url={item.url} size={14} />
+          <span className="font-medium chrome-text-secondary">{item.source}</span>
+          {item.publishedAt && <span>· {item.publishedAt}</span>}
+        </div>
+        <button onClick={onOpen} className="chrome-link mt-1.5 block text-left text-[17px] font-medium leading-snug">
+          {item.title}
+        </button>
+        {item.snippet && (
+          <p className="mt-1 text-[13.5px] leading-relaxed chrome-text-secondary">
+            {item.snippet}
+          </p>
+        )}
+      </div>
+      {item.thumbnailUrl && (
+        <img
+          src={item.thumbnailUrl}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-20 w-28 shrink-0 rounded-lg object-cover"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
+      )}
+    </article>
   );
 }

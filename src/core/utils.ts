@@ -86,12 +86,16 @@ export function resolveOmniboxInput(rawInput: string, defaultLens: SearchLens = 
     return { url: `http://${input}`, isSearch: false };
   }
 
-  // Lens bangs: !code, !deep, !fact, !clean
+  // Category bangs: !img / !images / !video / !news
   let lens: SearchLens = defaultLens;
   let query = input;
-  const bangMatch = input.match(/^!(code|deep|fact|clean|all)\s+(.+)$/i);
+  const bangMatch = input.match(/^!(all|images|img|videos|video|news)\s+(.+)$/i);
   if (bangMatch) {
-    lens = bangMatch[1].toLowerCase() as SearchLens;
+    const rawBang = bangMatch[1].toLowerCase();
+    if (rawBang === 'img' || rawBang === 'images') lens = 'images';
+    else if (rawBang === 'video' || rawBang === 'videos') lens = 'videos';
+    else if (rawBang === 'news') lens = 'news';
+    else lens = 'all';
     query = bangMatch[2].trim();
   }
 

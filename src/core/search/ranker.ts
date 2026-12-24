@@ -94,18 +94,10 @@ function computeFreshness(publishedAt?: string): number {
 }
 
 function computeLensBonus(cluster: ResultCluster, lens: SearchLens): number {
-  switch (lens) {
-    case 'code':
-      return cluster === 'code' ? 18 : cluster === 'docs' ? 12 : -4;
-    case 'deep':
-      return cluster === 'research' ? 18 : cluster === 'official' || cluster === 'docs' ? 10 : -4;
-    case 'fact':
-      return cluster === 'reference' ? 18 : cluster === 'official' || cluster === 'research' ? 10 : -6;
-    case 'clean':
-      return cluster === 'official' || cluster === 'docs' || cluster === 'research' || cluster === 'reference' ? 12 : -8;
-    default:
-      return 0;
+  if (lens === 'news') {
+    return cluster === 'community' || cluster === 'reference' ? 8 : 0;
   }
+  return 0;
 }
 
 export function rankAndSynthesize(options: {
@@ -159,9 +151,9 @@ export function rankAndSynthesize(options: {
     const title = item.title.replace(/\s+/g, ' ').trim();
     const snippet = (item.snippet || '').replace(/\s+/g, ' ').trim();
 
-    // Anti-SEO filter
+    // Anti-SEO filter (keep real sites unless explicitly maximum)
     const isSpam = isSeoSpamUrl(cleanUrl, title, snippet);
-    if (isSpam && (antiSeoLevel === 'strict' || antiSeoLevel === 'maximum' || lens === 'clean')) {
+    if (isSpam && antiSeoLevel === 'maximum') {
       seoFilteredCount++;
       continue;
     }

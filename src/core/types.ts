@@ -1,6 +1,6 @@
 export type OrbitId = 'aether' | 'work' | 'ghost';
 
-export type SearchLens = 'all' | 'deep' | 'code' | 'fact' | 'clean';
+export type SearchLens = 'all' | 'images' | 'videos' | 'news';
 
 export type AuroraTheme = 'glacier' | 'nebula' | 'solar' | 'emerald';
 
@@ -152,6 +152,50 @@ export interface ProviderStatus {
   origin: ResultOrigin;
 }
 
+export interface ImageResult {
+  id: string;
+  title: string;
+  imageUrl: string;
+  thumbnailUrl: string;
+  sourceUrl: string;
+  domain: string;
+  width?: number;
+  height?: number;
+  provider: string;
+}
+
+export interface VideoResult {
+  id: string;
+  title: string;
+  url: string;
+  thumbnailUrl: string;
+  channel: string;
+  duration?: string;
+  published?: string;
+  views?: string;
+  domain: string;
+  provider: string;
+}
+
+export interface NewsResult {
+  id: string;
+  title: string;
+  url: string;
+  domain: string;
+  source: string;
+  snippet: string;
+  publishedAt?: string;
+  thumbnailUrl?: string;
+  provider: string;
+}
+
+export interface WikiCard {
+  title: string;
+  extract: string;
+  url: string;
+  thumbnailUrl?: string;
+}
+
 export interface SearchResponse {
   query: string;
   lens: SearchLens;
@@ -163,6 +207,10 @@ export interface SearchResponse {
   trackersRemovedCount: number;
   duplicatesRemovedCount: number;
   results: SearchResult[];
+  images?: ImageResult[];
+  videos?: VideoResult[];
+  news?: NewsResult[];
+  wikiCard?: WikiCard;
   synthesis: {
     summary: string;
     facts: SynthesisFact[];
