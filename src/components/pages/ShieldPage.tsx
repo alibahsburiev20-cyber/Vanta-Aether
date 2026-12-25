@@ -42,39 +42,56 @@ export function ShieldPage({
   return (
     <div className="chrome-canvas h-full w-full overflow-y-auto px-4 py-6 sm:px-8">
       <div className="mx-auto max-w-4xl space-y-5">
-        <div className="chrome-surface flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
-          <div className="flex items-center gap-3.5">
-            {shield.enabled ? (
-              <ShieldCheck className="h-8 w-8 text-emerald-500" />
-            ) : (
-              <ShieldAlert className="h-8 w-8 chrome-text-muted" />
-            )}
-            <div>
-              <h1 className="text-lg font-semibold chrome-text">{copy.shield}</h1>
-              <p className="text-xs chrome-text-secondary">
-                {shield.enabled
-                  ? lang === 'ru'
-                    ? 'Блокировка рекламы, трекеров и очистка utm/fbclid меток включена.'
-                    : 'Ad, tracker, and tracking query param blocking is enabled.'
-                  : lang === 'ru'
-                    ? 'Защита временно отключена.'
-                    : 'Protection is paused.'}
-              </p>
+        <div
+          className="relative overflow-hidden rounded-xl border"
+          style={{ backgroundColor: '#1c1c22', borderColor: 'var(--border-subtle)' }}
+        >
+          <img
+            src="./assets/shield-hero.jpg"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-90"
+          />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: 'linear-gradient(90deg, rgba(22,23,28,0.94) 0%, rgba(22,23,28,0.72) 55%, rgba(22,23,28,0.18) 100%)',
+            }}
+          />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+            <div className="flex items-center gap-3.5">
+              {shield.enabled ? (
+                <ShieldCheck className="h-8 w-8 text-emerald-400" />
+              ) : (
+                <ShieldAlert className="h-8 w-8 text-slate-400" />
+              )}
+              <div>
+                <h1 className="text-lg font-semibold text-white">{copy.shield}</h1>
+                <p className="max-w-md text-xs text-slate-300">
+                  {shield.enabled
+                    ? lang === 'ru'
+                      ? 'Блокировка рекламы, трекеров и очистка utm/fbclid меток включена.'
+                      : 'Ad, tracker, and tracking query param blocking is enabled.'
+                    : lang === 'ru'
+                      ? 'Защита временно отключена.'
+                      : 'Protection is paused.'}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <button
-            onClick={() => toggleShieldKey('enabled')}
-            className={`rounded-lg px-4 py-2 text-xs font-medium transition ${
-              shield.enabled
-                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                : 'chrome-input chrome-hover'
-            }`}
-          >
-            {shield.enabled
-              ? lang === 'ru' ? 'Включено' : 'Enabled'
-              : lang === 'ru' ? 'Включить' : 'Enable'}
-          </button>
+            <button
+              onClick={() => toggleShieldKey('enabled')}
+              className={`rounded-lg px-4 py-2 text-xs font-medium shadow transition ${
+                shield.enabled
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              {shield.enabled
+                ? lang === 'ru' ? 'Включено' : 'Enabled'
+                : lang === 'ru' ? 'Включить' : 'Enable'}
+            </button>
+          </div>
         </div>
 
         {/* Summary numbers */}

@@ -28,6 +28,7 @@ const STORAGE_KEY = 'vanta_aether_web_vault_v1';
 const DEFAULT_SETTINGS: VantaSettings = {
   language: 'ru',
   theme: 'glacier',
+  wallpaper: 'mountain',
   defaultLens: 'all',
   defaultOrbit: 'aether',
   railExpanded: true,

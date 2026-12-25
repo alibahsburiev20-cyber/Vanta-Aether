@@ -80,9 +80,12 @@ export interface ShieldSettings {
   strictAntiSeo: boolean;
 }
 
+export type WallpaperId = 'none' | 'mountain' | 'ocean' | 'dunes' | 'aurora' | 'light';
+
 export interface VantaSettings {
   language: Language;
   theme: AuroraTheme;
+  wallpaper?: WallpaperId;
   defaultLens: SearchLens;
   defaultOrbit: OrbitId;
   railExpanded: boolean;

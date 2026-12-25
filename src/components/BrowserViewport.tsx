@@ -279,6 +279,7 @@ export function BrowserViewport({
           isElectron={isElectron}
           onNavigate={handleLinkOpen}
           onOpenTab={(url) => onOpenTab(url, { orbit: tab.orbit, parentId: tab.id })}
+          onSaveSettings={onSaveSettings}
         />
       );
     }

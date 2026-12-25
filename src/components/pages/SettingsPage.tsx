@@ -1,5 +1,6 @@
-import { Check, Globe, Monitor, Smartphone, SunMoon } from 'lucide-react';
+import { Check, Globe, Image as ImageIcon, Monitor, Smartphone, SunMoon } from 'lucide-react';
 import type { AuroraTheme, Language, VantaSettings } from '../../core/types';
+import { resolveWallpaper, WALLPAPERS } from '../../core/wallpapers';
 import { t } from '../../i18n';
 
 interface SettingsPageProps {
@@ -65,6 +66,46 @@ export function SettingsPage({ settings, isElectron, onSave }: SettingsPageProps
                     <span className="text-xs font-medium chrome-text">{theme.name[lang]}</span>
                     {active && <Check className="h-3.5 w-3.5" style={{ color: 'var(--link-color)' }} />}
                   </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* New Tab Wallpaper Gallery */}
+        <section className="chrome-surface rounded-xl p-5">
+          <div className="mb-3 flex items-center gap-2 text-sm font-medium chrome-text">
+            <ImageIcon className="h-4 w-4 chrome-text-muted" />
+            {lang === 'ru' ? 'Фон новой вкладки' : 'New Tab Wallpaper'}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {WALLPAPERS.map((wp) => {
+              const active = resolveWallpaper(settings.wallpaper, settings.theme).id === wp.id;
+              return (
+                <button
+                  key={wp.id}
+                  onClick={() => update({ wallpaper: wp.id })}
+                  className="overflow-hidden rounded-xl border text-left transition"
+                  style={{ borderColor: active ? 'var(--link-color)' : 'var(--border-subtle)' }}
+                >
+                  <div className="relative h-20 w-full" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+                    {wp.src ? (
+                      <img src={wp.src} alt={wp.name[lang]} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs chrome-text-muted">
+                        {lang === 'ru' ? 'Однотонный' : 'Solid color'}
+                      </div>
+                    )}
+                    {active && (
+                      <span
+                        className="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full shadow"
+                        style={{ backgroundColor: 'var(--link-color)', color: '#0b0c10' }}
+                      >
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-2.5 py-2 text-xs font-medium chrome-text">{wp.name[lang]}</div>
                 </button>
               );
             })}

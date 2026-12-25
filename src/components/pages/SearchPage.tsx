@@ -258,36 +258,44 @@ export function SearchPage({
               )}
             </div>
 
-            {/* Empty / Offline fallback with direct one-click open inside Vanta-Aether */}
+            {/* Empty / Offline fallback with spot illustration + direct one-click open inside Vanta-Aether */}
             {totalCount === 0 && (
-              <div className="chrome-surface max-w-xl rounded-xl p-5">
-                <div className="text-sm font-medium chrome-text">
-                  {lang === 'ru'
-                    ? `По запросу «${initialQuery}» результаты не загрузились.`
-                    : `Could not load results for “${initialQuery}”.`}
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed chrome-text-secondary">
-                  {lang === 'ru'
-                    ? 'Попробуйте открыть выдачу напрямую — она откроется прямо здесь внутри Vanta-Aether:'
-                    : 'Open live search directly inside Vanta-Aether:'}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {fallbackEngines.map((eng) => (
-                    <button
-                      key={eng.name}
-                      onClick={() => onNavigate(eng.url)}
-                      className="chrome-input chrome-hover flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      {eng.name}
-                    </button>
-                  ))}
-                </div>
-                {Array.isArray(data.providers) && data.providers.length > 0 && (
-                  <div className="mt-3 border-t pt-2.5 text-[11px] chrome-text-muted" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {data.providers.map((p) => `${p.name}: ${p.status}`).join(' · ')}
+              <div className="chrome-surface flex max-w-xl flex-col items-start gap-4 rounded-xl p-5 sm:flex-row sm:items-center">
+                <img
+                  src="./assets/empty-search.jpg"
+                  alt=""
+                  aria-hidden="true"
+                  className="h-24 w-24 shrink-0 rounded-xl object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium chrome-text">
+                    {lang === 'ru'
+                      ? `По запросу «${initialQuery}» результаты не загрузились.`
+                      : `Could not load results for “${initialQuery}”.`}
                   </div>
-                )}
+                  <p className="mt-1.5 text-xs leading-relaxed chrome-text-secondary">
+                    {lang === 'ru'
+                      ? 'Попробуйте открыть выдачу напрямую — она откроется прямо здесь внутри Vanta-Aether:'
+                      : 'Open live search directly inside Vanta-Aether:'}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {fallbackEngines.map((eng) => (
+                      <button
+                        key={eng.name}
+                        onClick={() => onNavigate(eng.url)}
+                        className="chrome-input chrome-hover flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {eng.name}
+                      </button>
+                    ))}
+                  </div>
+                  {Array.isArray(data.providers) && data.providers.length > 0 && (
+                    <div className="mt-3 border-t pt-2.5 text-[11px] chrome-text-muted" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {data.providers.map((p) => `${p.name}: ${p.status}`).join(' · ')}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
