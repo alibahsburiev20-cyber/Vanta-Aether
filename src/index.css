@@ -1,0 +1,181 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Real browser dark palette (modeled after Chrome / Arc / Kagi dark) */
+:root,
+[data-theme='glacier'] {
+  --bg-chrome: #161619;
+  --bg-canvas: #1c1c20;
+  --bg-surface: #232328;
+  --bg-hover: #2c2c33;
+  --bg-input: #121215;
+  --border-subtle: #2c2c33;
+  --border-strong: #3d3d46;
+  --text-primary: #eceef2;
+  --text-secondary: #a1a6b3;
+  --text-muted: #727786;
+  --link-color: #8ab4f8;
+  --aether-accent-rgb: 138 180 248;
+  --aether-secondary-rgb: 156 163 175;
+  --aether-accent: #8ab4f8;
+  --aether-secondary: #9ca3af;
+}
+
+/* OLED True Black */
+[data-theme='nebula'] {
+  --bg-chrome: #0a0a0c;
+  --bg-canvas: #0f0f12;
+  --bg-surface: #17171b;
+  --bg-hover: #212127;
+  --bg-input: #08080a;
+  --border-subtle: #222228;
+  --border-strong: #33333d;
+  --text-primary: #f1f2f5;
+  --text-secondary: #9ea3b0;
+  --text-muted: #6e7381;
+  --link-color: #a5b4fc;
+  --aether-accent-rgb: 165 180 252;
+  --aether-secondary-rgb: 148 163 184;
+  --aether-accent: #a5b4fc;
+  --aether-secondary: #94a3b8;
+}
+
+/* Warm Graphite (Kagi / Brave style) */
+[data-theme='solar'] {
+  --bg-chrome: #191817;
+  --bg-canvas: #201f1d;
+  --bg-surface: #282623;
+  --bg-hover: #33302c;
+  --bg-input: #141312;
+  --border-subtle: #312f2b;
+  --border-strong: #44413c;
+  --text-primary: #f0eee9;
+  --text-secondary: #aca69d;
+  --text-muted: #7b766f;
+  --link-color: #e5b869;
+  --aether-accent-rgb: 229 184 105;
+  --aether-secondary-rgb: 168 162 158;
+  --aether-accent: #e5b869;
+  --aether-secondary: #a8a29e;
+}
+
+/* Clean Light (Chrome / Arc / Safari light) */
+[data-theme='emerald'] {
+  --bg-chrome: #ebedf0;
+  --bg-canvas: #ffffff;
+  --bg-surface: #f4f5f7;
+  --bg-hover: #e8eaee;
+  --bg-input: #f1f3f5;
+  --border-subtle: #e0e3e8;
+  --border-strong: #cbd0d8;
+  --text-primary: #181a1f;
+  --text-secondary: #4d5360;
+  --text-muted: #747b89;
+  --link-color: #1a56db;
+  --aether-accent-rgb: 26 86 219;
+  --aether-secondary-rgb: 100 116 139;
+  --aether-accent: #1a56db;
+  --aether-secondary: #64748b;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-chrome);
+    color: var(--text-primary);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+.chrome-bar {
+  background-color: var(--bg-chrome);
+  border-color: var(--border-subtle);
+}
+
+.chrome-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.chrome-canvas {
+  background-color: var(--bg-canvas);
+}
+
+.chrome-input {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.chrome-input:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 2px rgb(var(--aether-accent-rgb) / 0.2);
+}
+
+.chrome-link {
+  color: var(--link-color);
+}
+
+.chrome-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chrome-text {
+  color: var(--text-primary);
+}
+
+.chrome-text-secondary {
+  color: var(--text-secondary);
+}
+
+.chrome-text-muted {
+  color: var(--text-muted);
+}
+
+.chrome-hover:hover {
+  background-color: var(--bg-hover);
+}
+
+.electron-drag {
+  -webkit-app-region: drag;
+}
+
+.electron-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Native-feeling subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 140, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 140, 0.45);
+}
+
+@keyframes fadeInFast {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-aether-in {
+  animation: fadeInFast 140ms ease-out both;
+}

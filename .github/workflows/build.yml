@@ -1,0 +1,195 @@
+name: Build Vanta-Aether
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_name:
+        description: 'Optional label for this build run'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run core engine tests
+        run: npm test
+
+      - name: Build renderer & Electron main
+        run: npm run build
+
+  build:
+    name: Build Desktop (${{ matrix.label }})
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+            artifact: Vanta-Aether-Windows
+            cmd: npm run dist:win
+          - os: macos-latest
+            label: macOS
+            artifact: Vanta-Aether-macOS
+            cmd: npm run dist:mac
+          - os: ubuntu-latest
+            label: Linux
+            artifact: Vanta-Aether-Linux
+            cmd: npm run dist:linux
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build Vanta-Aether installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: ${{ matrix.cmd }}
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+
+      - name: Attach assets to GitHub Release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+
+  build-android:
+    name: Build Android (APK)
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm install --no-audit --no-fund
+
+      - name: Build web renderer
+        run: npm run build:renderer
+
+      - name: Generate Capacitor Android project & sync
+        run: |
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Install embedded native AetherBrowser WebView plugin
+        run: |
+          cp native/android/AetherBrowserPlugin.java android/app/src/main/java/ai/vantaaether/browser/AetherBrowserPlugin.java
+          cp native/android/MainActivity.java android/app/src/main/java/ai/vantaaether/browser/MainActivity.java
+
+      - name: Apply app icon to Android mipmap resources
+        run: |
+          rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          mkdir -p android/app/src/main/res/mipmap-xxhdpi
+          mkdir -p android/app/src/main/res/mipmap-xhdpi
+          mkdir -p android/app/src/main/res/mipmap-hdpi
+          mkdir -p android/app/src/main/res/mipmap-mdpi
+          if command -v convert >/dev/null 2>&1; then
+            for spec in "xxxhdpi:192" "xxhdpi:144" "xhdpi:96" "hdpi:72" "mdpi:48"; do
+              d="${spec%%:*}"
+              s="${spec##*:}"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher.png"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher_round.png"
+              convert build/icon.png -resize "${s}x${s}!" "android/app/src/main/res/mipmap-${d}/ic_launcher_foreground.png"
+            done
+          else
+            for d in xxxhdpi xxhdpi xhdpi hdpi mdpi; do
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher.png"
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher_round.png"
+              cp public/icon-192.png "android/app/src/main/res/mipmap-${d}/ic_launcher_foreground.png"
+            done
+          fi
+
+      - name: Assemble debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Vanta-Aether-android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vanta-Aether-Android-APK
+          if-no-files-found: error
+          retention-days: 30
+          path: Vanta-Aether-android.apk
+
+      - name: Attach APK to GitHub Release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: Vanta-Aether-android.apk
