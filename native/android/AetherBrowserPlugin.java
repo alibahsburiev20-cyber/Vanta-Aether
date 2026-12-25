@@ -56,10 +56,33 @@ public class AetherBrowserPlugin extends Plugin {
     private static WeakReference<AetherBrowserPlugin> activeInstance = null;
 
     private WebView webView;
+    private WebView scraperWebView;
     private String currentUrl = "";
     private boolean adBlockEnabled = true;
     private boolean isVisible = false;
     private final ExecutorService httpPool = Executors.newFixedThreadPool(6);
+    private final java.util.ArrayDeque<ScrapeTask> scrapeQueue = new java.util.ArrayDeque<>();
+    private boolean scrapeBusy = false;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private static class ScrapeTask {
+        final String url;
+        final String script;
+        final int timeoutMs;
+        final boolean desktopUa;
+        final int settleMs;
+        final PluginCall call;
+        boolean finished = false;
+
+        ScrapeTask(String url, String script, int timeoutMs, boolean desktopUa, int settleMs, PluginCall call) {
+            this.url = url;
+            this.script = script;
+            this.timeoutMs = timeoutMs;
+            this.desktopUa = desktopUa;
+            this.settleMs = settleMs;
+            this.call = call;
+        }
+    }
 
     private static final String DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -509,6 +532,138 @@ public class AetherBrowserPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void scrapeDom(PluginCall call) {
+        String url = call.getString("url", "");
+        String script = call.getString("script", "document.documentElement ? document.documentElement.outerHTML : ''");
+        int timeoutMs = Math.max(2000, Math.min(12000, call.getInt("timeoutMs", 7500)));
+        int settleMs = Math.max(0, Math.min(2500, call.getInt("settleMs", 550)));
+        boolean desktopUa = call.getBoolean("desktopUa", true);
+
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            JSObject empty = new JSObject();
+            empty.put("ok", false);
+            empty.put("value", "");
+            call.resolve(empty);
+            return;
+        }
+
+        mainHandler.post(() -> {
+            scrapeQueue.addLast(new ScrapeTask(url, script, timeoutMs, desktopUa, settleMs, call));
+            runNextScrape();
+        });
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void ensureScraperWebView() {
+        if (scraperWebView != null) return;
+        scraperWebView = new WebView(getContext());
+        WebSettings settings = scraperWebView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        // Skip downloading images/media during background search -> 3x faster & minimal data
+        settings.setLoadsImagesAutomatically(false);
+        settings.setBlockNetworkImage(true);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(scraperWebView, true);
+        }
+    }
+
+    private void runNextScrape() {
+        if (scrapeBusy || scrapeQueue.isEmpty()) return;
+        if (getContext() == null) {
+            while (!scrapeQueue.isEmpty()) {
+                ScrapeTask dropped = scrapeQueue.pollFirst();
+                if (dropped != null && !dropped.finished) {
+                    dropped.finished = true;
+                    JSObject empty = new JSObject();
+                    empty.put("ok", false);
+                    empty.put("value", "");
+                    dropped.call.resolve(empty);
+                }
+            }
+            return;
+        }
+
+        ScrapeTask task = scrapeQueue.pollFirst();
+        if (task == null) return;
+        scrapeBusy = true;
+
+        ensureScraperWebView();
+        WebSettings settings = scraperWebView.getSettings();
+        if (task.desktopUa) {
+            settings.setUserAgentString(DESKTOP_UA);
+        } else {
+            String baseUa = WebSettings.getDefaultUserAgent(getContext());
+            settings.setUserAgentString(baseUa != null ? baseUa.replace("; wv", "") : DESKTOP_UA);
+        }
+
+        final Runnable finishWithTimeout = () -> finishScrapeTask(task, false, "");
+        mainHandler.postDelayed(finishWithTimeout, task.timeoutMs);
+
+        scraperWebView.setWebViewClient(new WebViewClient() {
+            private boolean evalScheduled = false;
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) return true;
+                String scheme = uri.getScheme();
+                return !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String loadedUrl) {
+                super.onPageFinished(view, loadedUrl);
+                if (task.finished || evalScheduled || "about:blank".equals(loadedUrl)) return;
+                evalScheduled = true;
+                mainHandler.postDelayed(() -> {
+                    if (task.finished || scraperWebView == null) return;
+                    scraperWebView.evaluateJavascript(task.script, rawValue -> {
+                        mainHandler.removeCallbacks(finishWithTimeout);
+                        String decoded = decodeJsEvalValue(rawValue);
+                        finishScrapeTask(task, decoded != null && !decoded.isEmpty(), decoded != null ? decoded : "");
+                    });
+                }, task.settleMs);
+            }
+        });
+
+        scraperWebView.loadUrl(task.url);
+    }
+
+    private void finishScrapeTask(ScrapeTask task, boolean ok, String value) {
+        if (task.finished) return;
+        task.finished = true;
+        JSObject res = new JSObject();
+        res.put("ok", ok);
+        res.put("value", value != null ? value : "");
+        task.call.resolve(res);
+
+        if (scraperWebView != null) {
+            scraperWebView.stopLoading();
+            scraperWebView.setWebViewClient(new WebViewClient());
+            scraperWebView.loadUrl("about:blank");
+        }
+        scrapeBusy = false;
+        mainHandler.post(this::runNextScrape);
+    }
+
+    private String decodeJsEvalValue(String rawValue) {
+        if (rawValue == null || "null".equals(rawValue)) return "";
+        try {
+            Object parsed = new org.json.JSONTokener(rawValue).nextValue();
+            return parsed != null ? parsed.toString() : "";
+        } catch (Exception ignored) {
+            return rawValue;
+        }
+    }
+
+    @PluginMethod
     public void clearData(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (webView != null) {
@@ -527,6 +682,22 @@ public class AetherBrowserPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
+        while (!scrapeQueue.isEmpty()) {
+            ScrapeTask dropped = scrapeQueue.pollFirst();
+            if (dropped != null && !dropped.finished) {
+                dropped.finished = true;
+                JSObject empty = new JSObject();
+                empty.put("ok", false);
+                empty.put("value", "");
+                dropped.call.resolve(empty);
+            }
+        }
+        if (scraperWebView != null) {
+            scraperWebView.stopLoading();
+            scraperWebView.destroy();
+            scraperWebView = null;
+        }
         httpPool.shutdownNow();
         if (webView != null) {
             ViewGroup parent = (ViewGroup) webView.getParent();

@@ -23,6 +23,10 @@ export interface RawCandidate {
   stars?: number;
   citations?: number;
   tags?: string[];
+  /** 0-based position from the upstream real web search engine (Google/Bing/DDG/Yahoo/Yandex) */
+  engineRank?: number;
+  /** True for full-web search engine results (prevents reference/wiki APIs from crowding out normal websites) */
+  isMajorWeb?: boolean;
 }
 
 export const CLUSTER_COLORS: Record<ResultCluster, string> = {
@@ -71,14 +75,17 @@ export function classifyCluster(url: string, title: string, fallback?: ResultClu
 
 function getDomainTrust(domain: string): number {
   const lower = domain.toLowerCase();
-  if (TRUSTED_DOMAINS[lower]) return TRUSTED_DOMAINS[lower];
-  for (const [key, score] of Object.entries(TRUSTED_DOMAINS)) {
-    if (lower.endsWith(`.${key}`)) return score - 2;
+  if (TRUSTED_DOMAINS[lower]) {
+    // Gentle trust nudge (max +8 above ordinary websites) so real #1 web results aren't buried
+    return Math.min(82, 70 + Math.round((TRUSTED_DOMAINS[lower] - 80) * 0.6));
   }
-  if (lower.endsWith('.edu') || lower.endsWith('.gov')) return 92;
-  if (lower.endsWith('.org')) return 78;
-  if (lower.endsWith('.dev') || lower.endsWith('.io')) return 74;
-  return 62;
+  for (const [key, score] of Object.entries(TRUSTED_DOMAINS)) {
+    if (lower.endsWith(`.${key}`)) {
+      return Math.min(80, 69 + Math.round((score - 80) * 0.5));
+    }
+  }
+  if (lower.endsWith('.edu') || lower.endsWith('.gov')) return 82;
+  return 72;
 }
 
 function computeFreshness(publishedAt?: string): number {
@@ -188,17 +195,27 @@ export function rankAndSynthesize(options: {
     const langBonus = lang === detectedLang ? 5 : 0;
     const liveBonus = item.origin === 'live' ? 4 : 0;
 
-    // Penalize over-represented domain slightly for diversity
+    // Respect real upstream web search engine ranking (Google/Bing/DDG/Yahoo/Yandex)
+    // so ordinary websites (shops, YouTube, VK, blogs, local businesses) appear right at the top!
+    const engineRankBonus =
+      typeof item.engineRank === 'number'
+        ? Math.max(0, 22 - item.engineRank * 1.4)
+        : item.isMajorWeb
+          ? 10
+          : 0;
+
+    // Penalize over-represented domain slightly for diversity (keeps results varied across sites)
     const seenDomainCount = domainCounts.get(domain) || 0;
-    const diversityPenalty = seenDomainCount >= 2 ? (seenDomainCount - 1) * 6 : 0;
+    const diversityPenalty = seenDomainCount >= 1 ? seenDomainCount * 8 : 0;
     domainCounts.set(domain, seenDomainCount + 1);
 
     const totalRaw =
-      relevance * 0.36 +
-      trust * 0.24 +
-      cleanliness * 0.16 +
+      relevance * 0.44 +
+      trust * 0.16 +
+      cleanliness * 0.14 +
       depth * 0.14 +
-      freshness * 0.10 +
+      freshness * 0.12 +
+      engineRankBonus +
       lensBonus +
       langBonus +
       liveBonus -
@@ -206,7 +223,7 @@ export function rankAndSynthesize(options: {
 
     const total = Math.max(12, Math.min(99, Math.round(totalRaw)));
 
-    if (antiSeoLevel === 'maximum' && total < 58 && safeCandidates.length > 6) {
+    if (antiSeoLevel === 'maximum' && total < 50 && safeCandidates.length > 8) {
       seoFilteredCount++;
       continue;
     }

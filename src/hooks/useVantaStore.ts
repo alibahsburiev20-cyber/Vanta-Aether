@@ -3,10 +3,11 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { ORBITS } from '../core/blocklist';
 import { AetherBrowser, isAndroidNative } from '../core/nativeBrowser';
-import { fetchReaderArticle, getAetherSuggestions, runAetherSearch, setNativeHttpFetcher } from '../core/search/engine';
+import { fetchReaderArticle, getAetherSuggestions, runAetherSearch, setNativeDomExtractor, setNativeHttpFetcher } from '../core/search/engine';
 
 if (isAndroidNative) {
   setNativeHttpFetcher((url, headers) => AetherBrowser.nativeFetch({ url, headers }));
+  setNativeDomExtractor((options) => AetherBrowser.scrapeDom(options));
 }
 import type {
   BookmarkItem,

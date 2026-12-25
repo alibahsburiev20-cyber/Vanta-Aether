@@ -114,11 +114,33 @@ export function SearchPage({
   const isBookmarked = (url: string) => bookmarks.some((b) => b.url === url);
 
   const mapsUrl = `https://www.openstreetmap.org/search?query=${encodeURIComponent(initialQuery || queryInput)}`;
-  const fallbackEngines = [
-    { name: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${encodeURIComponent(initialQuery)}` },
-    { name: 'Google', url: `https://www.google.com/search?q=${encodeURIComponent(initialQuery)}` },
-    { name: 'Яндекс', url: `https://ya.ru/search/?text=${encodeURIComponent(initialQuery)}` },
-  ];
+  const fallbackEngines =
+    lens === 'images'
+      ? [
+          { name: 'Google', url: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(initialQuery)}` },
+          { name: 'Яндекс', url: `https://yandex.ru/images/search?text=${encodeURIComponent(initialQuery)}` },
+          { name: 'Bing', url: `https://www.bing.com/images/search?q=${encodeURIComponent(initialQuery)}` },
+          { name: 'DuckDuckGo', url: `https://duckduckgo.com/?iax=images&ia=images&q=${encodeURIComponent(initialQuery)}` },
+        ]
+      : lens === 'videos'
+        ? [
+            { name: 'YouTube', url: `https://www.youtube.com/results?search_query=${encodeURIComponent(initialQuery)}` },
+            { name: 'Яндекс', url: `https://yandex.ru/video/search?text=${encodeURIComponent(initialQuery)}` },
+            { name: 'Bing', url: `https://www.bing.com/videos/search?q=${encodeURIComponent(initialQuery)}` },
+            { name: 'RuTube', url: `https://rutube.ru/search/?query=${encodeURIComponent(initialQuery)}` },
+          ]
+        : lens === 'news'
+          ? [
+              { name: 'Google', url: `https://news.google.com/search?q=${encodeURIComponent(initialQuery)}` },
+              { name: 'Bing', url: `https://www.bing.com/news/search?q=${encodeURIComponent(initialQuery)}` },
+              { name: 'DuckDuckGo', url: `https://duckduckgo.com/?iar=news&ia=news&q=${encodeURIComponent(initialQuery)}` },
+            ]
+          : [
+              { name: 'Google', url: `https://www.google.com/search?q=${encodeURIComponent(initialQuery)}` },
+              { name: 'Яндекс', url: `https://ya.ru/search/?text=${encodeURIComponent(initialQuery)}` },
+              { name: 'Bing', url: `https://www.bing.com/search?q=${encodeURIComponent(initialQuery)}` },
+              { name: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${encodeURIComponent(initialQuery)}` },
+            ];
 
   const totalCount =
     lens === 'images'
@@ -128,6 +150,15 @@ export function SearchPage({
         : lens === 'news'
           ? data?.news?.length ?? 0
           : data?.results?.length ?? 0;
+
+  const uniqueDomains =
+    lens === 'images'
+      ? new Set((data?.images || []).map((i) => i.domain)).size
+      : lens === 'videos'
+        ? new Set((data?.videos || []).map((v) => v.domain)).size
+        : lens === 'news'
+          ? new Set((data?.news || []).map((n) => n.domain)).size
+          : new Set((data?.results || []).map((r) => r.domain)).size;
 
   return (
     <div className="chrome-canvas h-full w-full overflow-y-auto">
@@ -237,7 +268,7 @@ export function SearchPage({
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs chrome-text-muted">
               <span>
                 {totalCount > 0
-                  ? `${lang === 'ru' ? 'Найдено' : 'About'} ${totalCount} (${(data.tookMs / 1000).toFixed(2)} ${lang === 'ru' ? 'сек' : 's'})`
+                  ? `${lang === 'ru' ? 'Найдено' : 'About'} ${totalCount} · ${uniqueDomains} ${lang === 'ru' ? 'сайтов' : 'sites'} (${(data.tookMs / 1000).toFixed(2)} ${lang === 'ru' ? 'сек' : 's'})`
                   : lang === 'ru'
                     ? 'Прямые источники недоступны в этой сети'
                     : 'No direct results returned in this network'}
@@ -319,7 +350,8 @@ export function SearchPage({
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                         onError={(e) => {
-                          (e.currentTarget.parentElement as HTMLElement).style.display = 'none';
+                          const card = e.currentTarget.closest('button') as HTMLElement | null;
+                          if (card) card.style.display = 'none';
                         }}
                       />
                     </div>

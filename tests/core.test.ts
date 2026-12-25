@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isSeoSpamUrl, matchTracker, stripTrackingParams } from '../src/core/blocklist.ts';
-import { parseDuckDuckGoHtml, parseNewsRss, runAetherSearch, setNativeHttpFetcher } from '../src/core/search/engine.ts';
+import {
+  parseBingImagesHtml,
+  parseBingVideosHtml,
+  parseBingWebHtml,
+  parseDuckDuckGoHtml,
+  parseNewsRss,
+  parseYahooWebHtml,
+  parseYouTubeInitialData,
+  runAetherSearch,
+  setNativeDomExtractor,
+  setNativeHttpFetcher,
+  unwrapBingRedirect,
+} from '../src/core/search/engine.ts';
 import { rankAndSynthesize } from '../src/core/search/ranker.ts';
 import { detectLanguage, resolveOmniboxInput } from '../src/core/utils.ts';
 
@@ -224,5 +236,141 @@ test('runAetherSearch returns live results across all 4 tabs via nativeFetch bri
     assert.equal(news.news?.length, 1);
   } finally {
     setNativeHttpFetcher(null);
+  }
+});
+
+test('full-web parsers extract Bing, Yahoo, Bing Images, Bing Videos, and YouTube results', () => {
+  // 1. Bing redirect base64url decoder
+  const target = 'https://www.ozon.ru/category/smartfony/';
+  const encoded = Buffer.from(target, 'utf-8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bingCk = `https://www.bing.com/ck/a?!&&p=abc&u=a1${encoded}&ntb=1`;
+  assert.equal(unwrapBingRedirect(bingCk), target);
+
+  // 2. Bing Web HTML
+  const bingHtml = `
+    <ol id="b_results">
+      <li class="b_algo">
+        <h2><a href="${bingCk}">Смартфоны на Ozon</a></h2>
+        <div class="b_caption"><p class="b_lineclamp2">Огромный каталог смартфонов с доставкой.</p></div>
+      </li>
+      <li class="b_algo">
+        <h2><a href="https://www.dns-shop.ru/phones/">DNS — Телефоны</a></h2>
+        <div class="b_caption"><p>Актуальные цены и отзывы покупателей.</p></div>
+      </li>
+    </ol>
+  `;
+  const bingResults = parseBingWebHtml(bingHtml);
+  assert.equal(bingResults.length, 2);
+  assert.equal(bingResults[0].url, target);
+  assert.equal(bingResults[0].title, 'Смартфоны на Ozon');
+  assert.equal(bingResults[0].isMajorWeb, true);
+  assert.equal(bingResults[1].url, 'https://www.dns-shop.ru/phones/');
+
+  // 3. Yahoo Web HTML
+  const yahooHtml = `
+    <div class="dd algo algo-sr">
+      <a href="https://r.search.yahoo.com/_ylt=abc/RU=https%3a%2f%2fwww.avito.ru%2f/RK=2"><h3>Авито — объявления</h3></a>
+      <div class="compText">Частные объявления и товары рядом.</div>
+    </div>
+  `;
+  const yahooResults = parseYahooWebHtml(yahooHtml);
+  assert.equal(yahooResults.length, 1);
+  assert.equal(yahooResults[0].url, 'https://www.avito.ru/');
+
+  // 4. Bing Images HTML (full-res photos from ANY website)
+  const bingImgHtml = `
+    <a class="iusc" m="{&quot;murl&quot;:&quot;https://i.pinimg.com/originals/1.jpg&quot;,&quot;turl&quot;:&quot;https://tse1.mm.bing.net/th?id=1&quot;,&quot;purl&quot;:&quot;https://www.pinterest.com/pin/1/&quot;,&quot;t&quot;:&quot;Sunset photo&quot;}"></a>
+  `;
+  const bingImgs = parseBingImagesHtml(bingImgHtml);
+  assert.equal(bingImgs.length, 1);
+  assert.equal(bingImgs[0].imageUrl, 'https://i.pinimg.com/originals/1.jpg');
+  assert.equal(bingImgs[0].domain, 'pinterest.com');
+
+  // 5. Bing Videos HTML (videos across YouTube, VK, Vimeo, etc.)
+  const bingVidHtml = `
+    <div vrhm="{&quot;murl&quot;:&quot;https://vkvideo.ru/video-1_2&quot;,&quot;t&quot;:&quot;Обзор телефона&quot;,&quot;du&quot;:&quot;12:34&quot;,&quot;tu&quot;:&quot;https://tse2.mm.bing.net/th?id=2&quot;,&quot;pub&quot;:&quot;VK Video&quot;}"></div>
+  `;
+  const bingVids = parseBingVideosHtml(bingVidHtml);
+  assert.equal(bingVids.length, 1);
+  assert.equal(bingVids[0].url, 'https://vkvideo.ru/video-1_2');
+  assert.equal(bingVids[0].duration, '12:34');
+
+  // 6. YouTube ytInitialData JSON extractor (handles } inside titles!)
+  const ytHtml = `
+    <script>var ytInitialData = {"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[{"videoRenderer":{"videoId":"dQw4w9WgXcQ","title":{"runs":[{"text":"Test {brace} title"}]},"ownerText":{"runs":[{"text":"MyChannel"}]},"lengthText":{"simpleText":"3:33"},"shortViewCountText":{"simpleText":"1.2M views"},"publishedTimeText":{"simpleText":"2 days ago"},"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"}]}}}]}}]}}}}};</script>
+  `;
+  const ytVids = parseYouTubeInitialData(ytHtml);
+  assert.equal(ytVids.length, 1);
+  assert.equal(ytVids[0].url, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(ytVids[0].title, 'Test {brace} title');
+  assert.equal(ytVids[0].channel, 'MyChannel');
+  assert.equal(ytVids[0].duration, '3:33');
+});
+
+test('runAetherSearch invokes Chromium DOM scraper fallback when HTTP engines return empty', async () => {
+  setNativeHttpFetcher(async () => ({ ok: false, status: 403, body: '' }));
+  setNativeDomExtractor(async ({ url }) => {
+    if (url.includes('bing.com/search')) {
+      return {
+        ok: true,
+        value: JSON.stringify([
+          { title: 'Wildberries', url: 'https://www.wildberries.ru/', snippet: 'Интернет-магазин' },
+          { title: 'Ozon', url: 'https://www.ozon.ru/', snippet: 'Маркетплейс' },
+        ]),
+      };
+    }
+    if (url.includes('google.com/search?q=') && !url.includes('udm=2')) {
+      return {
+        ok: true,
+        value: JSON.stringify([
+          { title: 'Avito', url: 'https://www.avito.ru/', snippet: 'Объявления' },
+          { title: 'Kinopoisk', url: 'https://www.kinopoisk.ru/', snippet: 'Фильмы и сериалы' },
+        ]),
+      };
+    }
+    if (url.includes('bing.com/images/search')) {
+      return {
+        ok: true,
+        value: JSON.stringify([
+          {
+            title: 'Cat Photo',
+            imageUrl: 'https://cdn.example.com/cat.jpg',
+            thumbnailUrl: 'https://cdn.example.com/cat-thumb.jpg',
+            sourceUrl: 'https://unsplash.com/photos/cat',
+          },
+        ]),
+      };
+    }
+    if (url.includes('youtube.com/results')) {
+      return {
+        ok: true,
+        value: JSON.stringify([
+          {
+            id: 'vid_yt_abc12345',
+            title: 'Live YouTube Video',
+            url: 'https://www.youtube.com/watch?v=abc12345',
+            thumbnailUrl: 'https://i.ytimg.com/vi/abc12345/hqdefault.jpg',
+            channel: 'Creator',
+            duration: '8:10',
+          },
+        ]),
+      };
+    }
+    return { ok: false, value: '' };
+  });
+
+  try {
+    const web = await runAetherSearch('купить телефон', 'all', 'strict');
+    assert.ok(web.results.some((r) => r.domain === 'wildberries.ru'));
+    assert.ok(web.results.some((r) => r.domain === 'kinopoisk.ru'));
+
+    const imgs = await runAetherSearch('коты', 'images', 'strict');
+    assert.ok(imgs.images?.some((i) => i.domain === 'unsplash.com'));
+
+    const vids = await runAetherSearch('обзор', 'videos', 'strict');
+    assert.ok(vids.videos?.some((v) => v.domain === 'youtube.com'));
+  } finally {
+    setNativeHttpFetcher(null);
+    setNativeDomExtractor(null);
   }
 });

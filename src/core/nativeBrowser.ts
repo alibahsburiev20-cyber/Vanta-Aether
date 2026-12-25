@@ -6,6 +6,11 @@ export interface NativeFetchResult {
   body: string;
 }
 
+export interface ScrapeDomResult {
+  ok: boolean;
+  value: string;
+}
+
 export interface AetherBrowserPluginInterface {
   show(options: {
     url: string;
@@ -23,6 +28,13 @@ export interface AetherBrowserPluginInterface {
   reload(): Promise<void>;
   clearData(): Promise<void>;
   nativeFetch(options: { url: string; headers?: Record<string, string> }): Promise<NativeFetchResult>;
+  scrapeDom(options: {
+    url: string;
+    script: string;
+    timeoutMs?: number;
+    settleMs?: number;
+    desktopUa?: boolean;
+  }): Promise<ScrapeDomResult>;
   addListener(
     eventName: 'urlChange',
     listener: (data: { url: string; title: string; canGoBack: boolean; canGoForward: boolean }) => void,

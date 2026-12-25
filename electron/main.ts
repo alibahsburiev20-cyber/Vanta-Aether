@@ -2,14 +2,98 @@ import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isCategoryBlocked, matchTracker, ORBITS, stripTrackingParams } from '../src/core/blocklist';
-import { fetchReaderArticle, getAetherSuggestions, runAetherSearch } from '../src/core/search/engine';
+import { fetchReaderArticle, getAetherSuggestions, runAetherSearch, setNativeDomExtractor } from '../src/core/search/engine';
 import type { BookmarkItem, HistoryEntry, OrbitId, SearchLens, ShieldEvent, VantaSettings } from '../src/core/types';
 import { uid } from '../src/core/utils';
 import { VantaVault } from './vault';
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 let mainWindow: BrowserWindow | null = null;
+let scraperWindow: BrowserWindow | null = null;
+let scraperChain: Promise<unknown> = Promise.resolve();
 let vault: VantaVault;
+
+const SEARCH_SCRAPER_PARTITION = 'persist:aether-search';
+const SEARCH_DESKTOP_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+function ensureScraperWindow(): BrowserWindow {
+  if (scraperWindow && !scraperWindow.isDestroyed()) return scraperWindow;
+
+  const ses = session.fromPartition(SEARCH_SCRAPER_PARTITION, { cache: true });
+  ses.setUserAgent(SEARCH_DESKTOP_UA);
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    // Skip images, fonts, and media during headless search extraction -> blazing fast!
+    if (details.resourceType === 'image' || details.resourceType === 'media' || details.resourceType === 'font') {
+      callback({ cancel: true });
+      return;
+    }
+    callback({ cancel: false });
+  });
+
+  scraperWindow = new BrowserWindow({
+    show: false,
+    width: 1280,
+    height: 900,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      partition: SEARCH_SCRAPER_PARTITION,
+      backgroundThrottling: false,
+    },
+  });
+  scraperWindow.webContents.setAudioMuted(true);
+  scraperWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return scraperWindow;
+}
+
+function runDesktopDomScrape(options: {
+  url: string;
+  script: string;
+  timeoutMs?: number;
+  settleMs?: number;
+}): Promise<{ ok: boolean; value: string }> {
+  const exec = async (): Promise<{ ok: boolean; value: string }> => {
+    if (!/^https?:\/\//i.test(options.url)) return { ok: false, value: '' };
+    const timeoutMs = Math.max(2000, Math.min(12000, options.timeoutMs ?? 7500));
+    const settleMs = Math.max(0, Math.min(2500, options.settleMs ?? 550));
+    const win = ensureScraperWindow();
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const onFailLoad = (_e: Electron.Event, code: number) => {
+        if (code !== -3) done(false, '');
+      };
+      const done = (ok: boolean, value: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        win.webContents.removeListener('did-fail-load', onFailLoad);
+        win.webContents.stop();
+        resolve({ ok, value });
+      };
+
+      const timer = setTimeout(() => done(false, ''), timeoutMs);
+      win.webContents.on('did-fail-load', onFailLoad);
+
+      win.loadURL(options.url, { userAgent: SEARCH_DESKTOP_UA })
+        .then(async () => {
+          if (settled) return;
+          if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+          if (settled) return;
+          const raw = await win.webContents.executeJavaScript(options.script, true);
+          const value = typeof raw === 'string' ? raw : raw == null ? '' : JSON.stringify(raw);
+          done(value.length > 0, value);
+        })
+        .catch(() => done(false, ''));
+    });
+  };
+
+  const next = scraperChain.then(exec, exec);
+  scraperChain = next.catch(() => undefined);
+  return next;
+}
 
 const configuredSessions = new Set<string>();
 
@@ -253,8 +337,16 @@ if (!gotLock) {
     attachShieldToSession('aether');
     attachShieldToSession('work');
     attachShieldToSession('ghost');
+    setNativeDomExtractor((options) => runDesktopDomScrape(options));
     registerIpcHandlers();
     createWindow();
+
+    app.on('before-quit', () => {
+      if (scraperWindow && !scraperWindow.isDestroyed()) {
+        scraperWindow.destroy();
+        scraperWindow = null;
+      }
+    });
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
